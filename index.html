@@ -103,7 +103,7 @@ const SYM={EUR:'€',USD:'$',GBP:'£'};
 const amt=(a,c)=>(SYM[c]||'')+String(+a).replace('.',',')+(SYM[c]||!c?'':' '+c);
 const isFree=r=>r.price_kind==='free'||r.price_kind==='nyp';
 const sold=r=>r.price_kind==='soldout';
-const priceTxt=r=>r.price_kind==='free'?'gratis':r.price_kind==='nyp'?'naam je prijs':r.price_kind==='min'?'vanaf '+amt(r.price,r.currency):r.price_kind==='fixed'?amt(r.price,r.currency):sold(r)?'uitverkocht':'prijs onbekend';
+const priceTxt=r=>r.source==='mixcloud'?'gratis luisteren':r.source==='audius'?(r.price_kind==='free'?'gratis download':'gratis luisteren'):r.price_kind==='free'?'gratis':r.price_kind==='nyp'?'naam je prijs':r.price_kind==='min'?'vanaf '+amt(r.price,r.currency):r.price_kind==='fixed'?amt(r.price,r.currency):sold(r)?'uitverkocht':'prijs onbekend';
 const priceOk=r=>priceF===0||(priceF===1&&isFree(r))||(priceF===2&&(isFree(r)||((r.price_kind==='fixed'||r.price_kind==='min')&&r.price<=5)));
 const badge=r=>`<span class="pr ${isFree(r)?'free':sold(r)?'sold':''}">${esc(priceTxt(r))}</span>`;
 const inCart=k=>ST.cart.includes(k);
@@ -121,7 +121,8 @@ function buy(urls){
 }
 function expand(o){if(MODE==='api')fetch('api/expand',{method:'POST',headers:HDR,body:JSON.stringify(o)}).catch(()=>{});}
 const embedUrl=r=>r.embed||`https://bandcamp.com/EmbeddedPlayer/v=2/${r.kind}=${r.id}/size=large/bgcol=ffffff/linkcol=0687f5/tracklist=false/artwork=none/`;
-const srcName=r=>r.source==='archive'?'Internet Archive':'Bandcamp';
+const SRC={archive:'Internet Archive',audius:'Audius',mixcloud:'Mixcloud'};
+const srcName=r=>SRC[r.source]||'Bandcamp';
 
 /* trippy visual in plaats van de cover (shader, per release een eigen kleur- en vormkeuze) */
 const hash=s=>{let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
@@ -384,7 +385,7 @@ function discover(v){
   <div class="stamp l" id="stL">LIKE</div><div class="stamp s" id="stS">SKIP</div>
   <div class="info"><h2><a class="lnk" href="${esc(cur.url)}" data-open="${esc(cur.url)}" title="Open de pagina op ${srcName(cur)}">${esc(cur.title)}</a></h2>
   <p>${links}${cur.label?` · <button class="lnk" data-l="${esc(cur.label)}">${esc(cur.label)}</button>`:''}</p>
-  <div class="tags">${badge(cur)}${isNew(cur)?'<span class="new">nieuw</span>':''}${cur.source==='archive'?'<span>Internet Archive</span>':''}${cur.tags.slice(0,4).map(t=>`<button class="tg" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
+  <div class="tags">${badge(cur)}${isNew(cur)?'<span class="new">nieuw</span>':''}${SRC[cur.source]?`<span>${SRC[cur.source]}${cur.source==='mixcloud'?' · mix':''}</span>`:''}${cur.tags.slice(0,4).map(t=>`<button class="tg" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
   <iframe src="${esc(embedUrl(cur))}" title="Speler" seamless></iframe></div>
   <div class="btns"><button class="round s" id="bS" aria-label="Skip">✕</button><button class="round c ${inCart(cur.key)?'on':''}" id="bC">${inCart(cur.key)?'In mand ✓':'+ Mand'}</button><button class="round l" id="bL" aria-label="Like">♥</button></div>`;
   wire();$('bS').onclick=()=>next();$('bL').onclick=()=>openSheet(cur);
@@ -422,7 +423,7 @@ function openSheet(r){
   ${as.map((a,i)=>`<button class="opt" data-ka="${i}"><b>Bewaar + meer van ${esc(a)}</b><small>zoekt ook andere labels en medewerkers</small></button>`).join('')}
   ${r.label?`<button class="opt" id="oL"><b>Bewaar + meer van label ${esc(r.label)}</b></button>`:''}
   ${r.tags.slice(0,3).map((t,i)=>`<button class="opt" data-kt="${i}"><b>Bewaar + meer in ${esc(t)}</b></button>`).join('')}
-  <button class="opt" id="oC"><b>${inCart(r.key)?'Uit mand halen':'In mand zetten'}</b><small>${esc(priceTxt(r))}. ${r.source==='archive'?'Downloaden doe je op archive.org.':'Afrekenen doe je op Bandcamp.'} Dit bewaart het nummer niet.</small></button>
+  <button class="opt" id="oC"><b>${inCart(r.key)?'Uit mand halen':'In mand zetten'}</b><small>${esc(priceTxt(r))}. ${SRC[r.source]?`Luisteren en downloaden doe je op ${SRC[r.source]}.`:'Afrekenen doe je op Bandcamp.'} Dit bewaart het nummer niet.</small></button>
   <button class="opt" id="oO"><b>Open op ${srcName(r)}</b></button>
   <button class="opt" id="oX"><b>Annuleren</b></button>`;
   $('sheet').classList.add('open');
@@ -550,7 +551,7 @@ function cartView(v){
   <div class="bar"><button class="go" id="ba">Open alles in je browser</button><button class="chip" id="ex">Lijst downloaden</button></div>`+
   Object.keys(groups).map(g=>`<div class="grp">${esc(g)}</div>`+groups[g].map(r=>`<div class="row">${coverDiv(r,46)}<div class="mid"><b>${esc(r.title)}</b><small>${esc(r.artist)}</small><span>${badge(r)}</span></div><button data-b="${esc(r.key)}">${isFree(r)?'Download':'Koop'}</button><button data-x="${esc(r.key)}" aria-label="Uit mand">✕</button></div>`).join('')).join('');
   $('ba').onclick=()=>buy(L.slice(0,15).map(r=>r.url));
-  $('ex').onclick=()=>dl('onderlaag-mand.txt',L.map(r=>`${r.artist} - ${r.title} (${r.label}), ${priceTxt(r)}\n${r.url}${r.source==='archive'?'':'?action=buy'}`).join('\n\n'));
+  $('ex').onclick=()=>dl('onderlaag-mand.txt',L.map(r=>`${r.artist} - ${r.title} (${r.label}), ${priceTxt(r)}\n${r.url}${SRC[r.source]?'':'?action=buy'}`).join('\n\n'));
   v.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>buy([byKey(b.dataset.b).url]));
   v.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{toggleCart(b.dataset.x);render();});
 }
