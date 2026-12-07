@@ -7,6 +7,9 @@ on:
   schedule:
     - cron: '17 */6 * * *'     # om 00:17, 06:17, 12:17 en 18:17 (UTC)
   workflow_dispatch:            # ook met de hand te starten via "Run workflow"
+  push:                         # en meteen na een aanpassing aan de zoeker
+    branches: [main]
+    paths: ['onderlaag.py', 'seeds.txt', '.github/workflows/zoeken.yml']
 
 permissions:
   contents: write
