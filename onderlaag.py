@@ -52,6 +52,34 @@ IA_QUERY = ('collection:netlabels AND mediatype:audio AND subject:(breakbeat OR 
             'techno OR electronica OR leftfield OR acid OR ambient OR house OR "ghetto house" OR "jackin house" OR '
             '"funky house" OR "deep house" OR "chicago house")')
 AUDIUS_FALLBACK = 'https://discoveryprovider.audius.co'
+# Alleen club en trippy: releases met een van deze genres worden niet bewaard en niet gevolgd.
+# Zelfde lijst als OFFG/OKG in index.html. Eerst de uitzonderingen (OK_GENRE) uit de tag halen, dan testen.
+OFF_GENRE = re.compile(r"metal\b|metalcore|grindcore|\bgrind\b|cybergrind|digigrind|punk|\brock\b|deathrock|grunge|\bemo\b|screamo|post.?hardcore|hardcore punk|thrash|crust|sludge|stoner|^doom$|doom metal|\bfolk\b|americana|country|bluegrass|blues|gospel|christian|worship|\bsurf\b|\bska\b|singer.?songwriter|\bindie\b(?! dance)|indiepop|pop\b|\bpop|gaze\b|hip.?hop|\brap\b|^trap$|horrorcore|boom bap|^jazz$|free jazz|classical|orchestral|baroque|opera\b|a capella|chamber|^new wave$|\bglam\b|adult contemporary|neo soul|^reggae$|roots reggae")
+OK_GENRE = re.compile(r"cyberpunk|dreampunk|solarpunk|steampunk|vaporpunk|planet rock|breakgaze|abstract hip.?hop|instrumental hip.?hop")
+CLUB = re.compile(r"electr|idm|techno|house|break|jungle|drum.?(and|n|&).?bass|dnb|\bdub|downtempo|ambient|glitch|trip.?hop|"
+                  r"synth|acid|\bbass|garage|footwork|trance|leftfield|minimal|rave|\bclub|dance|\bedm|darkwave|vaporwave|"
+                  r"chiptune|\bebm|industrial|modular|sound design|abstract|lo-?fi beats|electronica|grime|dubstep|uk bass|"
+                  r"juke|ghettotech|jackin|funk|disco|beats|experimental|noise|drone|psych")
+
+
+def off_genre(tags):
+    return any(OFF_GENRE.search(OK_GENRE.sub('', str(t).lower())) for t in tags)
+
+
+def not_club(r):
+    """Bandcamp-release die niet bij club of trippy hoort: een uitgesloten genre, of tags zonder enig elektronisch genre."""
+    tags = r.get('tags') or []
+    return off_genre(tags) or (bool(tags) and not any(CLUB.search(str(t).lower()) for t in tags))
+
+
+def purge_off_genre():
+    n = 0
+    for x in q('SELECT key, tags FROM releases'):
+        if off_genre(json.loads(x['tags'] or '[]')):
+            n += run('DELETE FROM releases WHERE key=?', (x['key'],))
+    return n
+
+
 SIZES = {'iphone': (390, 844), 'ipad': (820, 1180)}
 STATIC = {'index.html', 'manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png',
           'apple-touch-icon.png', 'data.json'}
@@ -460,6 +488,8 @@ def do_audius(task):
         tags = as_tags([d.get('genre') or ''] + as_tags(d.get('tags')) + [d.get('mood') or ''])
         if term.lower() not in tags:
             tags.insert(1, term.lower())
+        if off_genre(tags):
+            continue
         name = str(u.get('name') or u.get('handle') or 'onbekende artiest')[:120]
         save_release({
             'key': 'u' + tid, 'id': 0, 'kind': 'audius', 'url': 'https://audius.co' + perma,
@@ -487,6 +517,8 @@ def do_mixcloud(task):
         tags = as_tags(d.get('tags'))
         if term.lower() not in tags:
             tags.insert(0, term.lower())
+        if off_genre(tags):
+            continue
         name = str(u.get('name') or u.get('username') or 'onbekende dj')[:120]
         save_release({
             'key': 'm' + key, 'id': 0, 'kind': 'mix', 'url': url,
@@ -651,7 +683,10 @@ def crawl_step():
         t = fetch(url)
         if row['kind'] == 'release':
             r = parse_release(t, url)
-            if r:
+            if r and not_club(r):
+                run('DELETE FROM releases WHERE key=?', (r['key'],))   # ook de lichte versie van de labelpagina weg
+                msg = f"overgeslagen (geen club/trippy): {r['artist']} - {r['title']} {r['tags'][:3]}"
+            elif r:
                 save_release(r)
                 free = r['price_kind'] in ('free', 'nyp')     # waar gratis muziek is, zoeken we eerst verder
                 enqueue(r['label_url'], 'label', url, prio=free)
@@ -933,6 +968,9 @@ def main():
     if (ROOT / 'data.json').exists() and q('SELECT COUNT(*) n FROM releases')[0]['n'] == 0:
         import_json(ROOT / 'data.json')
     read_seeds()
+    gone = purge_off_genre()
+    if gone:
+        print(f'{gone} releases verwijderd die niet bij club of trippy horen')
 
     if a.crawl is not None:
         end = time.time() + a.minuten * 60 if a.minuten else None
