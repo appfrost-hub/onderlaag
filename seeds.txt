@@ -1,0 +1,90 @@
+# Startpunten voor de zoeker. Eén Bandcamp-link per regel: een label, een artiest of een release.
+# Je kunt in de app ook links toevoegen via het tabblad Bronnen.
+
+# Releases die ik op de pagina zelf gecontroleerd heb
+https://analogicalforce.bandcamp.com/album/af071lp-borough-ghoul
+https://analogicalforce.bandcamp.com/album/af070-the-ooze-ep
+https://musicanniehall.bandcamp.com/album/future-sports
+https://jamesshinra.bandcamp.com/album/shinra-electro-company-vol-2
+https://client03.bandcamp.com/album/testbed-assembly
+
+# Labels (links komen uit zoekresultaten, niet allemaal door mij gecontroleerd; foute links worden overgeslagen)
+https://analogicalforce.bandcamp.com
+https://outtallectuals.bandcamp.com
+https://fortknox.bandcamp.com
+https://markhamroad.bandcamp.com
+https://cdprec.bandcamp.com
+https://jadelabel.bandcamp.com
+https://viperfunk.bandcamp.com
+https://mudra-music.bandcamp.com
+https://103records.bandcamp.com
+https://defragment-sound.bandcamp.com
+https://analoguetexturerecords.bandcamp.com
+https://collectiffictif.bandcamp.com
+https://mixcult.bandcamp.com
+https://012twelve.bandcamp.com
+https://primarycoloursmusic.bandcamp.com
+https://lesiobreaks.bandcamp.com
+
+# Gratis of "naam je prijs" (netlabels). Deze staan in de zoekresultaten van vandaag, met breaks, IDM, electro of downtempo:
+https://nenormalizm.bandcamp.com
+https://urbanconnectionsnetlabel.bandcamp.com
+https://tmplt.bandcamp.com
+https://deafnessrecords.bandcamp.com
+https://spacehybrids.bandcamp.com
+https://blankspacerecords.bandcamp.com
+
+# UK-labels uit de IDM-zoektocht waarvan ik de Bandcamp-link niet heb: Bad Sekta (Londen), Alien Jams (Londen),
+# Metempsychosis Records (Londen), Akashic Records (Glasgow), 12th Isle (Glasgow), Astral Industries, Whitelabrecs,
+# Don't Be Nasty, Submarine Broadcasting Company, Twin System. Zoek hun link en plak hem hier of in de app.
+
+# Tweede bron buiten Bandcamp: gratis netlabels van Internet Archive
+@archive
+
+# Via MusicBrainz: zoekt de labels en medewerkers van deze namen en hun Bandcamp-links
+# (formaat: "artist: Naam" of "label: Naam"; je kunt dit ook in de app typen bij Bronnen)
+label: Bad Sekta
+label: Alien Jams
+label: Metempsychosis Records
+label: Akashic Records
+label: 12th Isle
+label: Astral Industries
+label: Whitelabrecs
+label: Submarine Broadcasting Company
+label: Twin System
+label: Skam Records
+label: Rephlex Records
+label: Warp Records
+artist: Bchange
+artist: Gescom
+artist: Bola
+artist: Plaid
+artist: Jake Slazenger
+
+# Gevonden via zoekresultaten (pagina's bestaan; ik heb ze niet beluisterd)
+https://bassagendarecordings.bandcamp.com/album/descent-into-darkness-machine-learning
+https://bogoturerecords.bandcamp.com/album/machine-gone-funk
+https://darkmachinefunk.bandcamp.com/album/tactile
+https://detund.bandcamp.com/album/0-is-sacred
+https://newyorkhaunted.bandcamp.com/album/nyh391-darkatek-evil-machines
+https://contoursmusic.bandcamp.com/album/perc-ep
+https://nosejob.bandcamp.com/album/dry-signal
+https://nosejob.bandcamp.com/album/dertien
+https://nosejob.bandcamp.com/album/onkruid
+https://emrecords.bandcamp.com/album/crystallization
+https://emrecords.bandcamp.com/album/be-a-little-more-selfish
+https://timedance.bandcamp.com
+https://livitysound.bandcamp.com
+https://nosejob.bandcamp.com
+https://emrecords.bandcamp.com
+https://bassagendarecordings.bandcamp.com
+https://darkmachinefunk.bandcamp.com
+https://detund.bandcamp.com
+https://newyorkhaunted.bandcamp.com
+label: Doo Records
+label: Third Ear
+label: Workshop
+label: Crazylegs
+label: XCPT
+label: Rising High
+label: More Rockers

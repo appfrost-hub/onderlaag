@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Onderlaag</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0c0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Onderlaag">
+<style>
+:root{--bg:#0c0d10;--ink:#e9e6df;--muted:#8b9094;--panel:#16181d;--line:#2a2d34;--like:#3fd08f;--skip:#e5675c;--glow:#9a7bff}
+@media (prefers-color-scheme:light){:root{--bg:#ece8df;--ink:#16181a;--muted:#666c6e;--panel:#dcd7ca;--line:#c4bdac;--like:#1f8a5b;--skip:#a8433b;--glow:#7a4dff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Helvetica Neue",Arial,sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:440px;padding:calc(14px + env(safe-area-inset-top)) 14px calc(86px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+@media (min-width:700px){main{max-width:560px}}
+h1{margin:0;font-size:1.5rem;letter-spacing:-.03em}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--glow);outline-offset:2px}
+#view{display:flex;flex-direction:column;gap:18px}
+.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));display:flex;justify-content:center;z-index:5}
+.tabs div{display:flex;width:100%;max-width:560px;gap:4px}
+.tabs button{flex:1;background:none;border:0;border-radius:10px;padding:8px 2px;color:var(--muted);font-size:.78rem;display:flex;flex-direction:column;align-items:center;gap:2px}
+.tabs button b{font-size:1.15rem;font-weight:400;line-height:1}
+.tabs button[aria-pressed=true]{background:var(--panel);color:var(--ink)}
+.bar{display:flex;gap:8px;align-items:center;justify-content:space-between;min-height:34px}
+.chip{background:none;border:1px solid var(--line);color:var(--muted);padding:6px 10px;border-radius:8px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select,input{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 8px;min-width:0}
+input{flex:1;width:100%}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;touch-action:pan-y;user-select:none;position:relative}
+.vwrap{position:relative;aspect-ratio:4/3;overflow:hidden;background:var(--line)}
+.vwrap img,.vwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.vwrap img{object-fit:cover;pointer-events:none}.vwrap canvas{cursor:grab;touch-action:none}
+.vctl{display:flex;gap:6px;align-items:center;padding:8px 10px 0}.vctl button{background:none;border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:.8rem;flex:none}.vctl button.on{background:var(--glow);color:var(--bg);border-color:var(--glow)}
+.tagbox{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;max-height:34vh;overflow:auto}.opt:disabled{opacity:.45}.bar.sel select{flex:1;min-width:0}.vs{flex:1;display:flex;gap:6px;align-items:center;min-width:0}.vs small{color:var(--muted);font-size:.68rem}.vs input{padding:0;border:0;background:none;accent-color:var(--glow)}
+.info{padding:10px 14px}.info h2{margin:0;font-size:1.2rem}.info p{margin:4px 0 8px;color:var(--muted)}
+.lnk{background:none;border:0;padding:0;color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;font:inherit;text-align:left}
+.lnk:hover{text-decoration-color:var(--glow)}
+.info h2 .lnk{font-weight:700}
+.tags{display:flex;gap:6px;flex-wrap:wrap}.tg,.pr,.tags span{border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:.76rem;color:var(--ink);background:none}
+.tg:hover{border-color:var(--glow)}
+.tags .new,.free{border-color:var(--like)!important;color:var(--like)}.sold{color:var(--skip);border-color:var(--skip)}
+.pr{display:inline-block}
+iframe{border:0;width:100%;height:120px;display:block}
+.stamp{position:absolute;top:14px;padding:3px 10px;border:3px solid;border-radius:6px;font-weight:800;opacity:0;pointer-events:none}
+.stamp.l{left:14px;color:var(--like)}.stamp.s{right:14px;color:var(--skip)}
+.btns{display:flex;justify-content:center;gap:18px;align-items:center;margin-top:6px}.round{width:62px;height:50px;border-radius:12px;border:2px solid;background:none;font-size:1.4rem}
+.s{border-color:var(--skip);color:var(--skip)}.l{border-color:var(--like);color:var(--like)}
+.round.c{width:auto;padding:0 16px;font-size:1rem;border-color:var(--glow);color:var(--glow)}.round.c.on{background:var(--glow);color:var(--bg)}
+.note,.empty{color:var(--muted);text-align:center;font-size:.85rem}.empty{padding:40px 10px;line-height:1.6}
+.row{display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px}
+.row .cv{width:56px;height:56px;border-radius:8px;padding:0;border:0;position:relative;overflow:hidden;flex:none;background:var(--line)}
+.row .cv img{width:100%;height:100%;object-fit:cover;display:block}.row .cv i{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);color:#fff;font-style:normal;font-size:1.3rem}
+.row .mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.row .mid>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row small,.row .sub{color:var(--muted);font-size:.8rem}
+.row .acts{display:flex;flex-direction:column;gap:6px}.row .acts button,.row>button,.go{background:none;border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:.85rem}
+.row .acts button.on{background:var(--glow);color:var(--bg);border-color:var(--glow)}.row .acts .hl.on{background:var(--like);border-color:var(--like)}
+.go{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700;padding:8px 12px}
+.rowwrap{display:flex;flex-direction:column;gap:0;margin-bottom:8px}.rowwrap .row{margin:0}.rowwrap iframe{border-radius:0 0 10px 10px}
+.genres{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}.genres .chip{white-space:nowrap;flex:none}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:10}.sheet.open{display:flex}
+.sheet>div{background:var(--bg);border:1px solid var(--line);border-radius:14px 14px 0 0;width:100%;max-width:560px;padding:18px 16px calc(24px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.opt{display:block;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px;margin-top:8px;color:inherit;text-decoration:none}
+.opt.main{background:var(--like);border-color:var(--like);color:#06130d}
+.opt small{color:inherit;opacity:.7;display:block}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:.9rem;line-height:1.5}
+.ai{display:flex;flex-direction:column;gap:6px;font-size:.82rem;color:var(--muted)}.ai div{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.form{display:flex;gap:8px}.grp{margin:4px 0 -6px;font-size:.8rem;color:var(--muted)}
+</style></head><body><main>
+<h1>Onderlaag</h1>
+<div id="view"></div>
+</main>
+<nav class="tabs" aria-label="Hoofdmenu"><div>
+<button id="tD" aria-pressed="true"><b>♥</b>Ontdek</button><button id="tG" aria-pressed="false"><b>☰</b>Bladeren</button><button id="tS" aria-pressed="false"><b>★</b>Bewaard</button><button id="tM" aria-pressed="false"><b>▣</b>Mand</button><button id="tB" aria-pressed="false"><b>⚙</b>Bronnen</button>
+</div></nav>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Wat wil je doen met dit nummer?"><div id="sb"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let MODE='api',R=[],GEN=0,ST={liked:[],seen:[],cart:[]},SEEN=new Set(),tab='d',cur=null,filter=null,showSeen=false,STATS=null,MSG='';
+let priceF=+(localStorage.getItem('pf')||0),GF=localStorage.getItem('gf')||'';
+const RECENT={l:[],t:[],a:[]};           // wat je net gezien hebt, zodat we variëren
+const G={q:'',tag:'',sort:'new',n:40,play:null};
+const HDR={'X-Onderlaag':'1','Content-Type':'application/json'};
+async function jget(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error(u+' '+r.status);return r.json();}
+let saveT=null;
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>{
+  if(MODE==='api')fetch('api/state',{method:'POST',headers:HDR,body:JSON.stringify(ST)}).catch(()=>{});
+  else try{localStorage.setItem('st',JSON.stringify(ST))}catch(e){}},300);}
+const byKey=k=>R.find(r=>r.key===k);
+const lc=s=>String(s||'').toLowerCase();
+const artistsOf=r=>r.source==='archive'?r.artist.split(',').map(x=>x.trim()).filter(Boolean):[r.artist];
+const prep=r=>{r.tags=r.tags||[];if(!r.price_kind)r.price_kind='unknown';r._h=lc([r.title,r.artist,r.label,r.tags.join(' ')].join(' '));r._e=ELEC.test(lc(r.tags.join(' | ')));};
+/* prijzen */
+const SYM={EUR:'€',USD:'$',GBP:'£'};
+const amt=(a,c)=>(SYM[c]||'')+String(+a).replace('.',',')+(SYM[c]||!c?'':' '+c);
+const isFree=r=>r.price_kind==='free'||r.price_kind==='nyp';
+const sold=r=>r.price_kind==='soldout';
+const priceTxt=r=>r.price_kind==='free'?'gratis':r.price_kind==='nyp'?'naam je prijs':r.price_kind==='min'?'vanaf '+amt(r.price,r.currency):r.price_kind==='fixed'?amt(r.price,r.currency):sold(r)?'uitverkocht':'prijs onbekend';
+const priceOk=r=>priceF===0||(priceF===1&&isFree(r))||(priceF===2&&(isFree(r)||((r.price_kind==='fixed'||r.price_kind==='min')&&r.price<=5)));
+const badge=r=>`<span class="pr ${isFree(r)?'free':sold(r)?'sold':''}">${esc(priceTxt(r))}</span>`;
+const inCart=k=>ST.cart.includes(k);
+const isLiked=k=>ST.liked.includes(k);
+function toggleCart(k){ST.cart=inCart(k)?ST.cart.filter(x=>x!==k):[...ST.cart,k];save();cartCount();}
+function toggleLike(k){ST.liked=isLiked(k)?ST.liked.filter(x=>x!==k):[...ST.liked,k];save();}
+function cartCount(){$('tM').lastChild.textContent='Mand'+(ST.cart.length?` (${ST.cart.length})`:'');}
+function openPage(u){
+  if(MODE==='api')fetch('api/open',{method:'POST',headers:HDR,body:JSON.stringify({urls:[u],page:true})}).catch(()=>{});
+  else window.open(u,'_blank','noopener');
+}
+function buy(urls){
+  if(MODE==='api')fetch('api/open',{method:'POST',headers:HDR,body:JSON.stringify({urls})}).catch(()=>{});
+  else urls.forEach(u=>window.open(/bandcamp\.com/.test(u)?u+'?action=buy':u,'_blank','noopener'));
+}
+function expand(o){if(MODE==='api')fetch('api/expand',{method:'POST',headers:HDR,body:JSON.stringify(o)}).catch(()=>{});}
+const embedUrl=r=>r.embed||`https://bandcamp.com/EmbeddedPlayer/v=2/${r.kind}=${r.id}/size=large/bgcol=ffffff/linkcol=0687f5/tracklist=false/artwork=none/`;
+const srcName=r=>r.source==='archive'?'Internet Archive':'Bandcamp';
+
+/* trippy visual in plaats van de cover (shader, per release een eigen kleur- en vormkeuze) */
+const hash=s=>{let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+const hv=(k,n)=>((hash(k+n)%1000)/1000);
+function coverCss(r){const a=Math.floor(hv(r.key,'a')*360),b=(a+90+Math.floor(hv(r.key,'b')*120))%360,c=(a+200+Math.floor(hv(r.key,'c')*80))%360,d=Math.floor(hv(r.key,'d')*360);
+  return `background:radial-gradient(circle at 50% 50%,hsl(${c} 90% 70%) 0 8%,transparent 38%),conic-gradient(from ${d}deg,hsl(${a} 80% 45%),hsl(${b} 85% 55%),hsl(${c} 80% 40%),hsl(${a} 80% 45%))`;}
+const coverDiv=(r,px)=>`<div style="width:${px}px;height:${px}px;border-radius:8px;flex:none;${coverCss(r)}" aria-hidden="true"></div>`;
+const VS='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+const FS=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 R;uniform float T,B,E,MIX,ZM,SW;uniform vec4 S;uniform vec2 SC,OFF;
+float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+17.;a*=.5;}return s;}
+vec3 pal(float x,vec3 ph){return .5+.5*cos(6.2832*(x*S.x+ph+S.z));}
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+float seg(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);return length(pa-ba*h);}
+vec3 P3=vec3(0.,.33,.67);
+/* 0: kaleidoscooptunnel */
+vec3 s0(vec2 p){float a=atan(p.y,p.x),l=length(p);float k=3.+floor(S.w*5.);a=abs(mod(a+T*.05,6.2832/k)-3.1416/k);p=l*vec2(cos(a),sin(a));
+ vec2 q=p*(2.5+S.w*2.)*(1.+.25*B);float tt=T*.25;
+ for(int i=0;i<4;i++){q+=.6*vec2(sin(q.y*1.7+tt+float(i)),cos(q.x*1.3-tt*1.2));q*=1.15;}
+ float v=sin(length(q)*4.-T*.6+1./(l+.25))+sin(q.x*2.+q.y);
+ vec3 c=pal(v*.15+l*.6+tt*.1,P3);c*=.3+.7*smoothstep(1.2,.0,l);c+=(.25+.6*B)*smoothstep(.12,.0,l)*pal(T*.1,P3);return c;}
+/* 1: lavalamp / vloeistof */
+vec3 s1(vec2 p){vec2 q=p*1.6;float t=T*.2;
+ for(int i=0;i<3;i++){q+=1.2*vec2(fbm(q+t+float(i)*3.),fbm(q-t*1.1+7.+float(i)))-.6;}
+ float f=fbm(q*1.5+B*.3);
+ vec3 c=mix(vec3(.05,0.,.15),vec3(1.,.3,.05),smoothstep(.2,.7,f));c=mix(c,vec3(1.,.9,.3),smoothstep(.65,.9,f));
+ c=mix(c,pal(f*2.+T*.05,P3),.4);return c*(.8+.7*B);}
+/* 2: vulkaan met lava en rookpluim */
+vec3 s2(vec2 p){p.y+=.15;float t=T*.3;
+ vec3 c=pal(p.y*.6+fbm(p*2.+t)*.8+T*.03,vec3(0.,.15,.3))*.5;
+ float pl=fbm(vec2(p.x*3.5,p.y*2.-t*2.5)+fbm(p*3.+t));
+ float col=smoothstep(.9,.0,abs(p.x)*(.8+max(p.y-.1,0.)*1.5))*smoothstep(.1,.35,p.y+.1);
+ c=mix(c,mix(vec3(1.,.35,.05),vec3(1.,.9,.4),pl)*(1.2+B),clamp(pl*col*1.6,0.,1.));
+ float g=.15-abs(p.x)*.95+.03*vn(vec2(p.x*8.,1.));
+ float rock=smoothstep(.01,-.01,p.y-g);
+ float vein=smoothstep(.55,.8,fbm(p*6.+vec2(0.,-t)));
+ c=mix(c,vec3(.06,.03,.05)+vein*vec3(1.,.3,.05)*(.6+B),rock);
+ c+=vec3(1.,.4,.1)*smoothstep(.25,.0,length(p-vec2(0.,.15)))*(.5+B);return c;}
+/* 3: hoofden die in elkaar overlopen */
+float headd(vec2 p){float w=.4-.14*smoothstep(-.05,-.55,p.y);vec2 q=p/vec2(w,.55);return (length(q)-1.)*.35;}
+vec3 s3(vec2 p){vec3 c=vec3(0.);float z=fract(T*.18+B*.05);p*=rot(sin(T*.2)*.3);
+ for(int i=0;i<8;i++){float fi=float(i);float k=pow(1.3,fi-z);vec2 q=p*k*rot((fi-z)*.18*sin(T*.1));
+  float d=headd(q);
+  float f=min(min(abs(length(q-vec2(.15,.1))-.06),abs(length(q-vec2(-.15,.1))-.06)),min(seg(q,vec2(0.,.08),vec2(.03,-.08)),max(abs(q.y+.2+1.5*q.x*q.x),abs(q.x)-.14)));
+  float line=smoothstep(.03,.0,abs(d))+smoothstep(.05,.0,f)*1.6;
+  float fill=smoothstep(.0,-.25,d)*(.12+.1*sin(q.y*20.+T));
+  float al=smoothstep(-1.,0.,fi-z)*smoothstep(8.,5.,fi-z);
+  c+=pal(fi*.12+T*.05-z*.12,P3)*(line*(1.+B)+fill)*al;}
+ return c*1.1;}
+/* 4: fractal */
+vec3 s4(vec2 p){vec2 z=p*1.7*rot(T*.05);vec2 c=.7885*vec2(cos(T*.15),sin(T*.15))*(.92+.04*B);float tr=1e9,it=0.;
+ for(int i=0;i<26;i++){z=vec2(z.x*z.x-z.y*z.y,2.*z.x*z.y)+c;tr=min(tr,min(abs(z.x),abs(z.y)));if(dot(z,z)>16.)break;it+=1.;}
+ vec3 col=pal(it*.06+log(tr+.01)*.18+T*.04,P3);return col*(.25+.9*smoothstep(0.,8.,it)+.4*B);}
+/* 5: levende cellen */
+vec3 s5(vec2 p){vec2 q=p*4.+vec2(T*.1,0.);vec2 i=floor(q),f=fract(q);float d1=9.,d2=9.;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y));vec2 o=.5+.45*sin(T*.5+6.2832*vec2(h21(i+g),h21(i+g+9.7)));float d=length(g+o-f);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}
+ float e=d2-d1;vec3 c=mix(vec3(1.,.55,.05),vec3(.9,.8,.1),d1)*(.45+.9*smoothstep(0.,.15,e));
+ c=mix(c,pal(d1+T*.05,P3)*1.6,smoothstep(.12,0.,e)*(.6+B));return c;}
+vec3 sc(int k,vec2 p){if(k==0)return s0(p);if(k==1)return s1(p);if(k==2)return s2(p);if(k==3)return s3(p);if(k==4)return s4(p);return s5(p);}
+void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;vec2 p=uv/ZM+OFF;float hl=0.;
+ p+=SW*.05*vec2(sin(p.y*7.+T*3.),cos(p.x*7.+T*3.));
+ p/=1.+.06*B;
+ vec3 a=sc(int(SC.x+.5),p),b=sc(int(SC.y+.5),p);
+ float n=fbm(p*2.5+T*.1);float m=smoothstep(n-.15,n+.15,MIX*1.3-.15);
+ vec3 c=mix(a,b,m)+hl;c*=.6+.7*E+.25*B;
+ gl_FragColor=vec4(c,1.);}`;
+const VZ={amt:+(localStorage.getItem('va')||80),paused:false,mic:false,bpm:+(localStorage.getItem('bpm')||124),an:null,ctx:null,stream:null,buf:null,E:.6,B:0,lowAvg:0,lastBeat:0,inst:null,taps:[]};
+function startViz(cv,key){
+  const gl=cv.getContext('webgl');
+  if(!gl){cv.style.display='none';return null;}
+  const sh=(t,src)=>{const o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);return o;};
+  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);
+  if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){cv.style.display='none';return null;}
+  gl.useProgram(pr);const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  gl.viewport(0,0,cv.width,cv.height);
+  const U=n=>gl.getUniformLocation(pr,n);
+  gl.uniform2f(U('R'),cv.width,cv.height);
+  gl.uniform4f(U('S'),.6+hv(key,1)*.8,.6+hv(key,2)*.8,hv(key,3),hv(key,4));
+  const inst={sa:Math.floor(hv(key,6)*6),sb:0,mix:0,sT:0,t:hv(key,5)*100,ox:0,oy:0,zm:1,sw:0,drag:false,until:0,run:false,last:0};
+  inst.sb=(inst.sa+1+Math.floor(hv(key,7)*4))%6;
+  const draw=now=>{
+    const dt=Math.min(.05,(now-inst.last)/1000||0.016);inst.last=now;
+    let speed=1;
+    if(VZ.mic&&VZ.an){                      // echte muziek via de microfoon
+      VZ.an.getByteFrequencyData(VZ.buf);let lo=0,all=0;for(let i=0;i<VZ.buf.length;i++){all+=VZ.buf[i];if(i>=1&&i<=6)lo+=VZ.buf[i];}
+      lo/=6*255;all/=VZ.buf.length*255;VZ.E+=(Math.min(1,all*3.5)-VZ.E)*.15;
+      if(lo>VZ.lowAvg*1.3+.06&&now-VZ.lastBeat>220&&VZ.E>.08){VZ.B=1;VZ.lastBeat=now;}
+      VZ.lowAvg+=(lo-VZ.lowAvg)*.05;VZ.B*=Math.exp(-dt*7);
+      speed=VZ.E<.05?.03:.25+VZ.E*2.2;      // stilte = (bijna) stilstand
+    }else{                                   // vaste maat (BPM)
+      const ph=(now/1000*VZ.bpm/60)%1;VZ.B=Math.exp(-ph*4.5);VZ.E=.65;speed=1;
+    }
+    if(!VZ.paused){inst.t+=dt*speed*.9;inst.sT+=dt*speed;}
+    const L=14,H=9;                          // 9 s vast, 5 s zachte overgang naar het volgende beeld
+    if(inst.sT>L){inst.sT=0;inst.sa=inst.sb;inst.sb=(inst.sb+1+Math.floor(Math.random()*4))%6;}
+    if(!inst.force)inst.mix=inst.sT<H?0:(inst.sT-H)/(L-H);
+    gl.uniform1f(U('T'),inst.t);gl.uniform1f(U('B'),VZ.paused?0:VZ.B);gl.uniform1f(U('E'),VZ.paused?.6:VZ.E);
+    gl.uniform1f(U('MIX'),inst.mix);gl.uniform2f(U('SC'),inst.sa,inst.sb);
+    inst.sw*=Math.exp(-dt*2.5);if(!inst.drag){const k=Math.exp(-dt*.12);inst.ox*=k;inst.oy*=k;inst.zm=1+(inst.zm-1)*k;}   // blijft staan waar je het liet, driftt heel langzaam terug
+    gl.uniform2f(U('OFF'),inst.ox,inst.oy);gl.uniform1f(U('ZM'),inst.zm);gl.uniform1f(U('SW'),inst.sw);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  };
+  const loop=now=>{
+    if(VZ.inst!==inst||!cv.isConnected){inst.run=false;return;}
+    draw(now);
+    const idle=(VZ.paused||VZ.amt<=0)&&now>inst.until;
+    if(idle||calm&&now>inst.until){inst.run=false;return;}
+    requestAnimationFrame(loop);
+  };
+  const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  inst.kick=()=>{if(!inst.run){inst.run=true;inst.last=performance.now();requestAnimationFrame(loop);}};
+  // bewegen zoals in Fraktal: sleep om te verschuiven, knijp of scrol om in te zoomen
+  const ptr=new Map();let pd=0;
+  const hgt=()=>cv.getBoundingClientRect().height||270;
+  cv.addEventListener('pointerdown',e=>{ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});cv.setPointerCapture(e.pointerId);inst.drag=true;pd=0;inst.until=performance.now()+3000;inst.kick();});
+  cv.addEventListener('pointermove',e=>{const o=ptr.get(e.pointerId);if(!o)return;const dx=e.clientX-o.x,dy=e.clientY-o.y;o.x=e.clientX;o.y=e.clientY;
+    if(ptr.size===1){inst.ox-=dx/hgt()/inst.zm;inst.oy+=dy/hgt()/inst.zm;inst.sw=Math.min(3,inst.sw+Math.hypot(dx,dy)*.02);}
+    else if(ptr.size===2){const [a,b]=[...ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pd)inst.zm=Math.max(.5,Math.min(8,inst.zm*d/pd));pd=d;}
+    inst.until=performance.now()+3000;inst.kick();});
+  const up=e=>{ptr.delete(e.pointerId);pd=0;if(!ptr.size)inst.drag=false;};
+  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+  cv.addEventListener('dblclick',()=>{inst.ox=inst.oy=0;inst.zm=1;inst.kick();});
+  cv.addEventListener('wheel',e=>{e.preventDefault();inst.zm=Math.max(.5,Math.min(8,inst.zm*Math.exp(-e.deltaY*.0015)));inst.until=performance.now()+3000;inst.kick();},{passive:false});
+  VZ.inst=inst;
+  if(VZ.amt>0||true){inst.until=performance.now()+300;inst.kick();}
+  return inst;
+}
+function vizControls(){      // knoppen onder het beeld
+  const vz=VZ.inst,card=$('card');if(!card)return;
+  const op=()=>{const c=$('viz');if(c)c.style.opacity=VZ.amt/100;};op();
+  $('vA').oninput=e=>{VZ.amt=+e.target.value;localStorage.setItem('va',VZ.amt);op();if(vz)vz.kick();};
+}
+let micTried=false;
+async function startMic(){      // luistert naar het geluid van dit tabblad (de muziek zelf), niet naar de microfoon
+  if(micTried||VZ.mic)return;micTried=true;
+  try{
+    const st=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'include'});
+    st.getVideoTracks().forEach(t=>t.stop());
+    if(!st.getAudioTracks().length){st.getTracks().forEach(t=>t.stop());return;}
+    VZ.stream=st;VZ.ctx=new (window.AudioContext||window.webkitAudioContext)();await VZ.ctx.resume();
+    const src=VZ.ctx.createMediaStreamSource(new MediaStream(st.getAudioTracks()));VZ.an=VZ.ctx.createAnalyser();VZ.an.fftSize=512;VZ.an.smoothingTimeConstant=.5;src.connect(VZ.an);
+    VZ.buf=new Uint8Array(VZ.an.frequencyBinCount);VZ.mic=true;st.getAudioTracks()[0].onended=()=>{VZ.mic=false;VZ.an=null;};if(VZ.inst)VZ.inst.kick();
+  }catch(e){VZ.mic=false;}
+}
+document.addEventListener('pointerdown',startMic,{once:true});
+
+/* ontdekken: kiezen met variatie */
+const ELEC=/electr|idm|techno|house|break|jungle|drum.?(and|n|&).?bass|dnb|\bdub|downtempo|ambient|glitch|trip.?hop|synth|acid|\bbass|garage|footwork|trance|leftfield|minimal|rave|\bclub|dance|\bedm|darkwave|vaporwave|chiptune|\bebm|industrial|modular|sound design|abstract|lo-?fi beats|electronica|grime|dubstep|uk bass/;
+let ELONLY=localStorage.getItem('el')!=='0';
+const elec=r=>r._e;
+const visible=r=>!sold(r)&&(!ELONLY||elec(r));
+function match(r){
+  if(!filter)return true;const v=lc(filter.v);
+  if(filter.k==='a')return artistsOf(r).some(x=>lc(x)===v);
+  if(filter.k==='l')return lc(r.label)===v;
+  if(filter.k==='t'){const ts=filter.tags||[filter.v];return filter.all?ts.every(t=>r.tags.includes(t)):ts.some(t=>r.tags.includes(t));}
+  return r._h.includes(v);
+}
+const pool=()=>R.filter(r=>visible(r)&&(showSeen||!SEEN.has(r.key))&&priceOk(r)&&(!GF||r.tags.includes(GF))&&match(r));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function choose(p){
+  if(!p.length)return null;
+  // 1) kies eerst een label (elk label evenveel kans, ongeacht hoeveel releases het heeft), liefst eentje dat je net niet zag
+  const g={};p.forEach(r=>(g[lc(r.label)]=g[lc(r.label)]||[]).push(r));
+  const names=Object.keys(g),fresh=names.filter(n=>!RECENT.l.slice(-20).includes(n));
+  const lab=pick(fresh.length?fresh:names);
+  // 2) binnen dat label: liefst een andere artiest en andere genres dan net
+  const rt=RECENT.t.slice(-16),ra=RECENT.a.slice(-20);
+  let best=null,bs=-1;
+  g[lab].forEach(r=>{const s=r.tags.filter(t=>!rt.includes(t)).length+(artistsOf(r).every(a=>!ra.includes(lc(a)))?3:0)+(r.fans<20?2:0)+Math.random()*2;if(s>bs){bs=s;best=r;}});
+  return best;
+}
+function remember(r){
+  RECENT.l.push(lc(r.label));RECENT.a.push(...artistsOf(r).map(lc));RECENT.t.push(...r.tags.slice(0,4));
+  ['l','a','t'].forEach(k=>{if(RECENT[k].length>40)RECENT[k].splice(0,RECENT[k].length-40);});
+}
+function markSeen(k){if(!SEEN.has(k)){SEEN.add(k);ST.seen.push(k);save();}}
+function next(markCur){            // markCur: huidige kaart als "gezien" opslaan (skip of bewaard)
+  if(cur&&markCur!==false)markSeen(cur.key);
+  cur=choose(pool());if(cur)remember(cur);render();
+}
+function setFilter(f){
+  filter=f;showSeen=false;tab='d';
+  if(f.k==='a')expand({artist:f.v});
+  if(f.k==='l')expand({label:f.v});
+  if(!(cur&&match(cur)&&visible(cur)))next(false);else render();
+}
+const isNew=r=>r.added&&(Date.now()/1000-r.added)<3*86400;
+const when=t=>t?new Date(t*1000).toLocaleString('nl-BE',{dateStyle:'short',timeStyle:'short'}):'nog niet';
+const FN={a:'Artiest',l:'Label',t:'Tag',q:'Zoek'};
+
+async function boot(){
+  if(location.protocol==='file:'){$('view').innerHTML='<div class="empty">Open de app via het startscript (python3 onderlaag.py), niet door op index.html te dubbelklikken.</div>';return;}
+  try{await jget('api/ping');MODE='api';}catch(e){MODE='static';}
+  try{
+    if(MODE==='api'){R=await jget('api/releases');ST=Object.assign(ST,await jget('api/state'));
+      setInterval(()=>fetch('api/ping').catch(()=>{}),10000);setInterval(refresh,60000);}
+    else{const j=await jget('data.json');R=j.releases;GEN=j.generated;try{ST=Object.assign(ST,JSON.parse(localStorage.getItem('st')||'{}'))}catch(e){}}
+  }catch(e){$('view').innerHTML='<div class="empty">Kon de gegevens niet laden.</div>';return;}
+  R.forEach(prep);
+  SEEN=new Set(ST.seen);cartCount();
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  next(false);
+}
+async function refresh(){try{STATS=await jget('api/stats');
+  if(STATS.releases!==R.length||STATS.last_crawl!==(STATS._lc||0)){STATS._lc=STATS.last_crawl;const had=R.length;R=await jget('api/releases');R.forEach(prep);
+    if(!cur&&tab==='d'&&R.length>had)next(false);}
+  if(tab==='b')render();}catch(e){}}
+
+/* navigatie */
+function go(t){tab=t;closeSheet();render();window.scrollTo(0,0);if(t==='b'&&MODE==='api')refresh();}
+function render(){
+  [['D','d'],['G','g'],['S','s'],['M','m'],['B','b']].forEach(x=>$('t'+x[0]).setAttribute('aria-pressed',tab===x[1]));
+  cartCount();
+  const v=$('view');
+  if(tab==='g')return browse(v);
+  if(tab==='s')return saved(v);
+  if(tab==='m')return cartView(v);
+  if(tab==='b')return sources(v);
+  return discover(v);
+}
+const opt=(arr,val)=>arr.map(o=>`<option value="${o[0]}"${o[0]===val?' selected':''}>${o[1]}</option>`).join('');
+const PRICES=[[0,'Prijs: alles'],[1,'Gratis te halen'],[2,'Tot ±5']];
+
+function discover(v){
+  const f=filter?`<button class="chip on" id="clr" aria-label="${filter.k==='t'?'Tagfilter aanpassen':'Filter wissen'}">${FN[filter.k]}: ${esc(filter.v)} ${filter.k==='t'?'✎':'✕'}</button>`:'<span class="note">Alles door elkaar</span>';
+  const cnt={};R.filter(visible).forEach(r=>r.tags.forEach(t=>cnt[t]=(cnt[t]||0)+1));
+  const gtop=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,40);if(GF&&!gtop.includes(GF))gtop.push(GF);
+  const bar=`<div class="bar">${f}</div><div class="bar sel"><select id="gf" aria-label="Genre">${opt([['','Genre: alles'],...gtop.map(t=>[t,`${t} (${cnt[t]||0})`])],GF)}</select><select id="pf" aria-label="Prijs">${opt(PRICES,priceF)}</select></div>`;
+  const wire=()=>{$('pf').onchange=e=>{priceF=+e.target.value;localStorage.setItem('pf',priceF);next(false);};
+    $('gf').onchange=e=>{GF=e.target.value;localStorage.setItem('gf',GF);next(false);};
+    if($('clr'))$('clr').onclick=()=>{if(filter&&filter.k==='t')return openTagSheet();filter=null;showSeen=false;next(false);};};
+  const ai=filter&&filter.k==='a'&&MODE==='api'?'<div class="ai" id="ai"></div>':'';
+  if(!cur){const unk=R.filter(r=>r.price_kind==='unknown').length;
+    const seenHere=R.filter(r=>visible(r)&&SEEN.has(r.key)&&priceOk(r)&&match(r)).length;
+    v.innerHTML=`${bar}${ai}<div class="empty">${R.length?(filter?'Niets (meer) gevonden voor deze keuze.':'Niets meer in deze selectie.'):'Nog geen releases.'}${priceF&&unk?`<br>Van ${unk} releases is de prijs nog niet bekend; de zoeker haalt die op de achtergrond op.`:''}
+    <br>${MODE==='api'?(filter&&filter.k==='a'?'De zoeker kijkt nu op MusicBrainz naar deze artiest en zijn labels.':'De zoeker blijft op de achtergrond nieuwe releases zoeken.'):'Er komen elke dag nieuwe bij.'}<br><br>
+    ${seenHere?`<button class="chip" id="again">Toon de ${seenHere} al geziene opnieuw</button> `:''}<button class="chip" id="rs">${filter?'Filter wissen':'Opnieuw beginnen'}</button></div>`;
+    wire();if($('again'))$('again').onclick=()=>{showSeen=true;next(false);};
+    $('rs').onclick=()=>{if(!filter){ST.seen=[];SEEN.clear();save();}filter=null;showSeen=false;next(false);};
+    if(ai)loadInfo(filter.v,0);return;}
+  const links=artistsOf(cur).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ');
+  v.innerHTML=`${bar}${ai}<div class="card" id="card"><div class="vwrap" id="vw" style="${coverCss(cur)}"><img src="${esc(cur.cover)}" alt="Albumcover" onerror="this.remove()"><canvas id="viz" width="360" height="270" role="img" aria-label="Visuele animatie, sleep om te bewegen en knijp om te zoomen"></canvas></div>
+  <div class="vctl"><label class="vs"><small>cover</small><input type="range" id="vA" min="0" max="100" value="${VZ.amt}" aria-label="Hoeveel trippy"><small>trippy</small></label></div>
+  <div class="stamp l" id="stL">LIKE</div><div class="stamp s" id="stS">SKIP</div>
+  <div class="info"><h2><a class="lnk" href="${esc(cur.url)}" data-open="${esc(cur.url)}" title="Open de pagina op ${srcName(cur)}">${esc(cur.title)}</a></h2>
+  <p>${links}${cur.label?` · <button class="lnk" data-l="${esc(cur.label)}">${esc(cur.label)}</button>`:''}</p>
+  <div class="tags">${badge(cur)}${isNew(cur)?'<span class="new">nieuw</span>':''}${cur.source==='archive'?'<span>Internet Archive</span>':''}${cur.tags.slice(0,4).map(t=>`<button class="tg" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
+  <iframe src="${esc(embedUrl(cur))}" title="Speler" seamless></iframe></div>
+  <div class="btns"><button class="round s" id="bS" aria-label="Skip">✕</button><button class="round c ${inCart(cur.key)?'on':''}" id="bC">${inCart(cur.key)?'In mand ✓':'+ Mand'}</button><button class="round l" id="bL" aria-label="Like">♥</button></div>`;
+  wire();$('bS').onclick=()=>next();$('bL').onclick=()=>openSheet(cur);
+  $('bC').onclick=()=>{toggleCart(cur.key);$('bC').textContent=inCart(cur.key)?'In mand ✓':'+ Mand';$('bC').classList.toggle('on',inCart(cur.key));};
+  const c=$('card');let x0=null,dx=0;
+  const thr=()=>Math.max(150,c.offsetWidth*.42);      // je moet een stuk verder swipen voordat het telt
+  c.onpointerdown=e=>{if(e.target.closest('iframe,a,button,input,.vwrap'))return;x0=e.clientX;c.setPointerCapture(e.pointerId);};
+  c.onpointermove=e=>{if(x0===null)return;dx=e.clientX-x0;c.style.transform=`translateX(${dx}px) rotate(${dx/25}deg)`;$('stL').style.opacity=Math.max(0,dx/thr());$('stS').style.opacity=Math.max(0,-dx/thr());};
+  c.onpointerup=()=>{if(x0===null)return;x0=null;const d=dx,T=thr();dx=0;
+    c.style.transform='';$('stL').style.opacity=0;$('stS').style.opacity=0;
+    if(d>T)openSheet(cur);else if(d<-T)next();};
+  startViz($('viz'),cur.key);vizControls();
+  if(ai)loadInfo(filter.v,0);
+}
+/* artiestinfo uit MusicBrainz: andere labels en medewerkers */
+async function loadInfo(name,tries){
+  try{const i=await jget('api/artist?name='+encodeURIComponent(name));
+    const el=$('ai');if(!el||!filter||filter.k!=='a'||filter.v!==name||tab!=='d')return;
+    const chips=(arr,attr)=>arr.slice(0,14).map(x=>`<button class="chip" ${attr}="${esc(x)}">${esc(x)}</button>`).join('');
+    const has=i.labels&&i.labels.length||i.collabs&&i.collabs.length;
+    el.innerHTML=has?`${i.labels.length?`<div>Andere labels: ${chips(i.labels,'data-q')}</div>`:''}${i.collabs.length?`<div>Samenwerkingen: ${chips(i.collabs,'data-a')}</div>`:''}`:(tries<4?'Labels en medewerkers worden opgezocht…':'');
+    if(!has&&tries<4)setTimeout(()=>loadInfo(name,tries+1),6000);
+  }catch(e){}
+}
+
+/* like-venster: pas bij een expliciete keuze wordt iets bewaard */
+let pend=null;
+function closeSheet(){$('sheet').classList.remove('open');pend=null;}
+function commit(r){if(!isLiked(r.key)){ST.liked.push(r.key);}markSeen(r.key);save();}
+function openSheet(r){
+  pend=r;
+  const as=artistsOf(r);
+  $('sb').innerHTML=`<h3 style="margin:0 0 2px">♥ ${esc(r.title)} ${badge(r)}</h3><p class="note" style="text-align:left;margin:0 0 6px">Er wordt pas iets bewaard als je hieronder kiest. Buiten dit venster tikken annuleert.</p>
+  <button class="opt main" id="oK"><b>Bewaar en ga verder</b></button>
+  ${as.map((a,i)=>`<button class="opt" data-ka="${i}"><b>Bewaar + meer van ${esc(a)}</b><small>zoekt ook andere labels en medewerkers</small></button>`).join('')}
+  ${r.label?`<button class="opt" id="oL"><b>Bewaar + meer van label ${esc(r.label)}</b></button>`:''}
+  ${r.tags.slice(0,3).map((t,i)=>`<button class="opt" data-kt="${i}"><b>Bewaar + meer in ${esc(t)}</b></button>`).join('')}
+  <button class="opt" id="oC"><b>${inCart(r.key)?'Uit mand halen':'In mand zetten'}</b><small>${esc(priceTxt(r))}. ${r.source==='archive'?'Downloaden doe je op archive.org.':'Afrekenen doe je op Bandcamp.'} Dit bewaart het nummer niet.</small></button>
+  <button class="opt" id="oO"><b>Open op ${srcName(r)}</b></button>
+  <button class="opt" id="oX"><b>Annuleren</b></button>`;
+  $('sheet').classList.add('open');
+  const done=f=>{commit(r);closeSheet();cur=null;if(f)setFilter(f);else{tab='d';next(false);}};
+  $('oK').onclick=()=>done(null);
+  $('sb').querySelectorAll('[data-ka]').forEach(b=>b.onclick=()=>done({k:'a',v:as[+b.dataset.ka]}));
+  if($('oL'))$('oL').onclick=()=>done({k:'l',v:r.label});
+  $('sb').querySelectorAll('[data-kt]').forEach(b=>b.onclick=()=>done({k:'t',v:r.tags[+b.dataset.kt]}));
+  $('oC').onclick=()=>{toggleCart(r.key);openSheet(r);};
+  $('oO').onclick=()=>openPage(r.url);
+  $('oX').onclick=closeSheet;
+}
+$('sheet').onclick=e=>{if(e.target===$('sheet'))closeSheet();};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet();});
+
+/* tag-filtervenster: kies een of meer tags, zoek alleen daarop */
+function openTagSheet(first){
+  const cnt={};R.filter(r=>visible(r)&&priceOk(r)).forEach(r=>r.tags.forEach(t=>cnt[t]=(cnt[t]||0)+1));
+  const top=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,60);
+  let sel=filter&&filter.k==='t'?[...(filter.tags||[filter.v])]:[];if(first&&!sel.includes(first))sel.push(first);
+  let all=!!(filter&&filter.k==='t'&&filter.all),q='';
+  const n=()=>R.filter(r=>visible(r)&&priceOk(r)&&sel.length&&(all?sel.every(t=>r.tags.includes(t)):sel.some(t=>r.tags.includes(t)))).length;
+  const draw=()=>{
+    const list=[...new Set([...sel,...(cur?cur.tags:[]),...top])].filter(t=>!q||t.includes(q)).slice(0,60);
+    $('sb').innerHTML=`<h3 style="margin:0 0 8px">Filter op tags</h3>
+    <input id="tq" type="search" placeholder="Zoek een tag" aria-label="Tag zoeken" value="${esc(q)}">
+    <div class="tagbox">${list.map(t=>`<button class="chip ${sel.includes(t)?'on':''}" data-ts="${esc(t)}" aria-pressed="${sel.includes(t)}">${esc(t)}${cnt[t]?` ${cnt[t]}`:''}</button>`).join('')||'<span class="note">Geen tags gevonden.</span>'}</div>
+    <div class="bar" style="margin-top:10px"><span class="note">Toon releases met:</span><span style="display:flex;gap:6px"><button class="chip ${all?'':'on'}" id="tmAny">één van de tags</button><button class="chip ${all?'on':''}" id="tmAll">alle tags</button></span></div>
+    <button class="opt main" id="tGo" ${sel.length?'':'disabled'}><b>${sel.length?`Toon ${n()} releases`:'Kies minstens één tag'}</b></button>
+    <button class="opt" id="tX"><b>${filter&&filter.k==='t'?'Tagfilter wissen':'Annuleren'}</b></button>`;
+    $('tq').oninput=e=>{q=lc(e.target.value);const p=e.target.selectionStart;draw();$('tq').focus();$('tq').setSelectionRange(p,p);};
+    $('sb').querySelectorAll('[data-ts]').forEach(b=>b.onclick=()=>{const t=b.dataset.ts;sel=sel.includes(t)?sel.filter(x=>x!==t):[...sel,t];draw();});
+    $('tmAny').onclick=()=>{all=false;draw();};$('tmAll').onclick=()=>{all=true;draw();};
+    $('tGo').onclick=()=>{if(!sel.length)return;closeSheet();setFilter({k:'t',v:sel.join(' + '),tags:sel,all});};
+    $('tX').onclick=()=>{closeSheet();if(filter&&filter.k==='t'){filter=null;next(false);}};
+  };
+  draw();$('sheet').classList.add('open');
+}
+
+/* bladeren */
+const SORTS=[['new','Nieuwste'],['az','Artiest A–Z'],['free','Gratis eerst']];
+function browseList(){
+  const toks=lc(G.q).split(/\s+/).filter(Boolean);
+  let L=R.filter(r=>visible(r)&&priceOk(r)&&(!G.tag||r.tags.includes(G.tag))&&toks.every(t=>r._h.includes(t)));
+  if(G.sort==='az')L.sort((a,b)=>a.artist.localeCompare(b.artist,'nl')||a.title.localeCompare(b.title,'nl'));
+  else if(G.sort==='free')L.sort((a,b)=>(isFree(b)-isFree(a))||(b.added-a.added));
+  else L.sort((a,b)=>b.added-a.added);
+  return L;
+}
+function rowHtml(r){
+  const playing=G.play===r.key;
+  return `<div class="rowwrap" data-k="${esc(r.key)}"><div class="row"><button class="cv" data-play="${esc(r.key)}" aria-label="${playing?'Stop':'Speel'} ${esc(r.title)}"><span style="display:block;width:100%;height:100%;${coverCss(r)}"></span><i>${playing?'❚❚':'▶'}</i></button>
+  <div class="mid"><b><a class="lnk" href="${esc(r.url)}" data-open="${esc(r.url)}">${esc(r.title)}</a></b>
+  <span class="sub">${artistsOf(r).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ')}${r.label?` · <button class="lnk" data-l="${esc(r.label)}">${esc(r.label)}</button>`:''}</span>
+  <span>${badge(r)} <small>${esc(r.tags.slice(0,3).join(' · '))}</small></span></div>
+  <div class="acts"><button class="hl ${isLiked(r.key)?'on':''}" data-like="${esc(r.key)}" aria-label="Bewaar" aria-pressed="${isLiked(r.key)}">♥</button><button class="${inCart(r.key)?'on':''}" data-cart="${esc(r.key)}" aria-pressed="${inCart(r.key)}">${inCart(r.key)?'✓':'+'} Mand</button></div></div>
+  ${playing?`<iframe src="${esc(embedUrl(r))}" title="Speler" seamless></iframe>`:''}</div>`;
+}
+let BL=[],io=null;
+function fillList(){
+  BL=browseList();G.n=40;
+  const el=$('glist');
+  el.innerHTML=BL.length?BL.slice(0,G.n).map(rowHtml).join(''):'<div class="empty">Niets gevonden. Probeer een andere zoekterm of genre.</div>';
+  $('gcount').textContent=`${BL.length} resultaten`;
+  watchEnd();
+}
+function watchEnd(){
+  if(io)io.disconnect();const s=$('gend');if(!s)return;
+  s.hidden=G.n>=BL.length;
+  if(s.hidden)return;
+  io=new IntersectionObserver(es=>{if(es[0].isIntersecting)more();},{rootMargin:'300px'});io.observe(s);
+}
+function more(){
+  if(G.n>=BL.length)return;
+  const from=G.n;G.n=Math.min(BL.length,G.n+40);
+  $('glist').insertAdjacentHTML('beforeend',BL.slice(from,G.n).map(rowHtml).join(''));
+  watchEnd();
+}
+function browse(v){
+  const cnt={};R.filter(visible).forEach(r=>r.tags.forEach(t=>cnt[t]=(cnt[t]||0)+1));
+  const top=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,40);
+  v.innerHTML=`<div class="form"><input id="gq" type="search" placeholder="Zoek artiest, label, titel of genre" aria-label="Zoeken" value="${esc(G.q)}"></div>
+  <div class="genres" role="group" aria-label="Genres"><button class="chip ${G.tag?'':'on'}" data-g="">Alles</button>${top.map(t=>`<button class="chip ${G.tag===t?'on':''}" data-g="${esc(t)}">${esc(t)} ${cnt[t]}</button>`).join('')}</div>
+  <div class="bar"><span class="note" id="gcount"></span><span style="display:flex;gap:6px"><select id="gp" aria-label="Prijs">${opt(PRICES,priceF)}</select><select id="gs" aria-label="Sorteren">${opt(SORTS,G.sort)}</select></span></div>
+  <div id="glist"></div><div id="gend" style="height:20px"></div>`;
+  $('gq').oninput=e=>{G.q=e.target.value;fillList();};
+  $('gs').onchange=e=>{G.sort=e.target.value;fillList();};
+  $('gp').onchange=e=>{priceF=+e.target.value;localStorage.setItem('pf',priceF);fillList();};
+  v.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{G.tag=b.dataset.g;v.querySelectorAll('[data-g]').forEach(x=>x.classList.toggle('on',x===b));fillList();});
+  fillList();
+}
+
+/* algemene klikken: namen, titels, tags, speler en knoppen in lijsten */
+$('view').addEventListener('click',e=>{
+  const b=e.target.closest('[data-open],[data-a],[data-l],[data-t],[data-q],[data-play],[data-like],[data-cart]');if(!b)return;
+  const d=b.dataset;
+  if(d.open!==undefined){e.preventDefault();openPage(d.open);return;}
+  if(d.play){G.play=G.play===d.play?null:d.play;
+    document.querySelectorAll('#glist .rowwrap').forEach(w=>{const k=w.dataset.k,r=byKey(k);if(k===d.play||w.querySelector('iframe')){const n=document.createElement('div');n.innerHTML=rowHtml(r);w.replaceWith(n.firstChild);}});return;}
+  if(d.like){toggleLike(d.like);b.classList.toggle('on',isLiked(d.like));b.setAttribute('aria-pressed',isLiked(d.like));return;}
+  if(d.cart){toggleCart(d.cart);const on=inCart(d.cart);b.classList.toggle('on',on);b.textContent=(on?'✓':'+')+' Mand';b.setAttribute('aria-pressed',on);if(tab==='m')render();return;}
+  if(tab==='g'){const v=d.a||d.l||d.t;if(d.t){G.tag=d.t;browse($('view'));}else{G.q=v;browse($('view'));}window.scrollTo(0,0);return;}
+  if(d.a!==undefined)return setFilter({k:'a',v:d.a});
+  if(d.l!==undefined)return setFilter({k:'l',v:d.l});
+  if(d.t!==undefined)return openTagSheet(d.t);
+  if(d.q!==undefined)return setFilter({k:'q',v:d.q});
+});
+
+/* bewaard, mand, bronnen */
+function dl(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click();}
+function saved(v){
+  const L=ST.liked.map(byKey).filter(Boolean);
+  v.innerHTML=(L.length?`<div class="bar"><span class="note">${L.length} bewaard</span><button class="chip" id="ex">Lijst downloaden</button></div>`+L.map(r=>`<div class="row">${coverDiv(r,46)}<div class="mid"><b><a class="lnk" href="${esc(r.url)}" data-open="${esc(r.url)}">${esc(r.title)}</a></b><span class="sub">${artistsOf(r).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ')} · <button class="lnk" data-l="${esc(r.label)}">${esc(r.label)}</button></span><span>${badge(r)}</span></div><button data-c="${esc(r.key)}" aria-label="Mand">${inCart(r.key)?'✓ Mand':'+ Mand'}</button><button data-x="${esc(r.key)}" aria-label="Verwijder">✕</button></div>`).join(''):'<div class="empty">Nog niets bewaard.</div>');
+  v.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{ST.liked=ST.liked.filter(x=>x!==b.dataset.x);save();render();});
+  v.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{toggleCart(b.dataset.c);render();});
+  if($('ex'))$('ex').onclick=()=>dl('onderlaag-bewaard.txt',L.map(r=>`${r.artist} - ${r.title} (${r.label}), ${priceTxt(r)}\n${r.url}`).join('\n\n'));
+}
+function cartView(v){
+  const L=ST.cart.map(byKey).filter(Boolean);
+  if(!L.length){v.innerHTML='<div class="empty">Je mand is leeg.<br>Tik bij een nummer op "+ Mand" om het later te kopen of gratis te downloaden.</div>';return;}
+  const sums={};L.forEach(r=>{if((r.price_kind==='fixed'||r.price_kind==='min')&&r.price>0){const c=r.currency||'?';sums[c]=(sums[c]||0)+r.price;}});
+  const tot=Object.keys(sums).map(c=>amt(sums[c],c==='?'?'':c)).join(' + ');
+  const nf=L.filter(isFree).length,groups={};L.forEach(r=>(groups[r.label]=groups[r.label]||[]).push(r));
+  v.innerHTML=`<div class="box"><b>${L.length} in je mand</b><br>${nf} gratis of naam je prijs${tot?` · de rest vanaf ${esc(tot)}`:''}<br><small>Afrekenen gebeurt op Bandcamp zelf, zodat het geld rechtstreeks naar de artiest gaat. Bij "naam je prijs" kies je daar zelf het bedrag.</small></div>
+  <div class="bar"><button class="go" id="ba">Open alles in je browser</button><button class="chip" id="ex">Lijst downloaden</button></div>`+
+  Object.keys(groups).map(g=>`<div class="grp">${esc(g)}</div>`+groups[g].map(r=>`<div class="row">${coverDiv(r,46)}<div class="mid"><b>${esc(r.title)}</b><small>${esc(r.artist)}</small><span>${badge(r)}</span></div><button data-b="${esc(r.key)}">${isFree(r)?'Download':'Koop'}</button><button data-x="${esc(r.key)}" aria-label="Uit mand">✕</button></div>`).join('')).join('');
+  $('ba').onclick=()=>buy(L.slice(0,15).map(r=>r.url));
+  $('ex').onclick=()=>dl('onderlaag-mand.txt',L.map(r=>`${r.artist} - ${r.title} (${r.label}), ${priceTxt(r)}\n${r.url}${r.source==='archive'?'':'?action=buy'}`).join('\n\n'));
+  v.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>buy([byKey(b.dataset.b).url]));
+  v.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{toggleCart(b.dataset.x);render();});
+}
+function sources(v){
+  if(MODE==='static'){v.innerHTML=`<div class="box"><b>${R.length} releases</b><br>Deze versie wordt automatisch bijgewerkt. Laatste update: ${when(GEN)}.</div>`;return;}
+  const s=STATS,fr=R.filter(isFree).length,ia=R.filter(r=>r.source==='archive').length,nl=new Set(R.map(r=>lc(r.label))).size;
+  v.innerHTML=`<div class="box"><b>${R.length} releases in je database</b><br>${nl} verschillende labels · ${ia} van Internet Archive<br>${fr} gratis of naam je prijs<br>${s?`${s.pending} in de wachtrij · ${s.labels} labels gevolgd · ${s.errors} mislukt<br>Laatst gezocht: ${when(s.last_crawl)}${s.last_error?`<br><small>Laatste fout: ${esc(s.last_error)}</small>`:''}`:'Even laden…'}</div>
+  <div class="box">De zoeker volgt je labels en kijkt elke 12 uur of er nieuwe releases zijn. Prijzen controleert hij elke week opnieuw. Via MusicBrainz zoekt hij waar artiesten nog meer uitbrachten en met wie ze samenwerken, en uit de netlabels van Internet Archive komt gratis muziek.</div>
+  <label class="box" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="el" style="width:auto;flex:none" ${ELONLY?'checked':''}> Alleen elektronische muziek tonen</label>
+  <div class="form"><input id="su" placeholder="Bandcamp-link, of: artist: Naam / label: Naam" aria-label="Toevoegen"><button class="go" id="sg">Toevoegen</button></div>
+  <p class="note" id="sm">${esc(MSG)}</p>`;
+  $('el').onchange=e=>{ELONLY=e.target.checked;localStorage.setItem('el',ELONLY?'1':'0');if(cur&&!visible(cur))cur=null;};
+  $('sg').onclick=async()=>{const t=$('su').value.trim();
+    try{const m=t.match(/^(artist|label)\s*:\s*(.+)$/i);
+      if(m){expand(m[1].toLowerCase()==='artist'?{artist:m[2]}:{label:m[2]});MSG=`Wordt opgezocht op MusicBrainz: ${m[2]}.`;}
+      else{const r=await (await fetch('api/seed',{method:'POST',headers:HDR,body:JSON.stringify({url:t})})).json();MSG=r.ok?`Toegevoegd (${r.kind==='label'?'label of artiest':'release'}). De zoeker pakt het zo op.`:r.error;}
+    }catch(e){MSG='Mislukt.';}$('sm').textContent=MSG;$('su').value='';refresh();};
+  if(!s)refresh();
+}
+[['D','d'],['G','g'],['S','s'],['M','m'],['B','b']].forEach(x=>$('t'+x[0]).onclick=()=>go(x[1]));
+boot();
+</script></body></html>

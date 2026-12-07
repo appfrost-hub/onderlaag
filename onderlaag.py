@@ -1,0 +1,831 @@
+#!/usr/bin/env python3
+"""Onderlaag: lokale app om underground muziek te ontdekken.
+
+Alleen de standaardbibliotheek van Python (3.9 of nieuwer). Niets te installeren.
+
+  python3 onderlaag.py            start de app in iPhone-formaat
+  python3 onderlaag.py ipad       start de app in iPad-formaat
+  python3 onderlaag.py --crawl 150 --export data.json
+                                  alleen zoeken (zonder venster), voor automatisch gebruik
+
+Het programma leest publieke Bandcamp-pagina's rustig (1 aanvraag per 2 seconden), bewaart de
+gegevens in data/onderlaag.db en speelt de muziek af via de officiele Bandcamp-speler.
+"""
+import argparse
+import email.utils
+import html
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parent
+DATA = Path(os.environ.get('ONDERLAAG_DATA', ROOT / 'data'))
+DATA.mkdir(parents=True, exist_ok=True)
+DB = DATA / 'onderlaag.db'
+# Zet hier of in de omgevingsvariabele ONDERLAAG_UA een contactadres, dat is netjes tegenover Bandcamp.
+UA = os.environ.get('ONDERLAAG_UA', 'Onderlaag/0.2 (persoonlijk testproject)')
+DELAY = 1.5                 # seconden tussen twee aanvragen
+LABEL_RECHECK = 6 * 3600   # label-pagina's opnieuw bekijken na 12 uur (daar komen nieuwe releases)
+FOLLOW_MAX_FANS = 60        # alleen "ook leuk"-links volgen vanaf kleine releases
+MAX_RELEASES = 12000
+PRICE_RECHECK = 7 * 86400   # prijzen (gratis-acties!) elke week opnieuw controleren
+IA_ROWS = 50                # resultaten per Internet Archive-pagina
+IA_MAX_PAGES = 200
+DIG_EVERY = 3600            # elk uur extra diep graven naar oudere, obscure muziek
+MB_MAX_DEPTH = 2            # hoe ver we van een startartiest weg graven (artiest -> medewerker -> medewerker)
+MB_BASE = 'https://musicbrainz.org/ws/2/'
+IA_QUERY = ('collection:netlabels AND mediatype:audio AND subject:(breakbeat OR breaks OR idm OR downtempo OR '
+            '"trip hop" OR trip-hop OR electro OR glitch OR dub OR "dub techno" OR jungle OR "drum and bass" OR '
+            'techno OR electronica OR leftfield OR acid OR ambient)')
+SIZES = {'iphone': (390, 844), 'ipad': (820, 1180)}
+STATIC = {'index.html', 'manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png',
+          'apple-touch-icon.png', 'data.json'}
+SKIP_HOSTS = {'www', 'daily', 'get', 'blog', 'help', 'bandcamp'}
+
+
+class RateLimited(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- database
+def db():
+    c = sqlite3.connect(DB, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.execute('PRAGMA journal_mode=WAL')
+    return c
+
+
+def q(sql, a=()):
+    c = db()
+    try:
+        return [dict(r) for r in c.execute(sql, a).fetchall()]
+    finally:
+        c.close()
+
+
+def run(sql, a=()):
+    c = db()
+    try:
+        n = c.execute(sql, a).rowcount
+        c.commit()
+        return n
+    finally:
+        c.close()
+
+
+def init_db():
+    c = db()
+    c.executescript('''
+    CREATE TABLE IF NOT EXISTS releases(
+      key TEXT PRIMARY KEY, id INTEGER, kind TEXT, url TEXT UNIQUE, title TEXT, artist TEXT,
+      label TEXT, label_url TEXT, cover TEXT, tags TEXT, date TEXT, fans INTEGER, added INTEGER,
+      price_kind TEXT DEFAULT 'unknown', price REAL DEFAULT 0, currency TEXT DEFAULT '', priced INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS queue(
+      url TEXT PRIMARY KEY, kind TEXT, status TEXT DEFAULT 'pending', via TEXT,
+      added INTEGER, tries INTEGER DEFAULT 0, last INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+    CREATE TABLE IF NOT EXISTS artist_info(
+      k TEXT PRIMARY KEY, name TEXT, mbid TEXT DEFAULT '', labels TEXT DEFAULT '[]', collabs TEXT DEFAULT '[]',
+      links TEXT DEFAULT '[]', updated INTEGER DEFAULT 0);
+    ''')
+    have = {r['name'] for r in c.execute('PRAGMA table_info(releases)')}
+    for col, ddl in [('price_kind', "TEXT DEFAULT 'unknown'"), ('price', 'REAL DEFAULT 0'),
+                     ('currency', "TEXT DEFAULT ''"), ('priced', 'INTEGER DEFAULT 0'),
+                     ('source', "TEXT DEFAULT 'bandcamp'"), ('embed', "TEXT DEFAULT ''")]:
+        if col not in have:
+            c.execute(f'ALTER TABLE releases ADD COLUMN {col} {ddl}')
+    c.commit()
+    c.close()
+
+
+def kv_get(k, default=None):
+    r = q('SELECT v FROM kv WHERE k=?', (k,))
+    return r[0]['v'] if r else default
+
+
+def kv_set(k, v):
+    run('INSERT OR REPLACE INTO kv(k,v) VALUES(?,?)', (k, v))
+
+
+# ---------------------------------------------------------------- bandcamp lezen
+def fetch(url):
+    req = Request(url, headers={'User-Agent': UA, 'Accept-Language': 'en'})
+    try:
+        with urlopen(req, timeout=20) as r:
+            return r.read(4_000_000).decode('utf-8', 'replace')
+    except HTTPError as e:
+        if e.code in (429, 503):
+            raise RateLimited(str(e.code))
+        raise
+
+
+def norm(u):
+    """Geeft ('release'|'label', schone_url) of None."""
+    p = urlparse((u or '').strip())
+    host = p.netloc.lower()
+    if p.scheme not in ('http', 'https') or not host.endswith('.bandcamp.com'):
+        return None
+    if host.split('.')[0] in SKIP_HOSTS:
+        return None
+    path = p.path.rstrip('/')
+    if re.fullmatch(r'/(album|track)/[A-Za-z0-9_%.\-]+', path):
+        return 'release', f'https://{host}{path}'
+    if path in ('', '/music'):
+        return 'label', f'https://{host}'
+    return None
+
+
+def metas(t):
+    d = {}
+    for m in re.finditer(r'<meta\s[^>]*>', t):
+        a = dict(re.findall(r'([\w:.\-]+)\s*=\s*"([^"]*)"', m.group(0)))
+        k = a.get('property') or a.get('name')
+        if k and 'content' in a:
+            d.setdefault(k, html.unescape(a['content']))
+    return d
+
+
+def ld_offer(t):
+    """Digitaal aanbod uit de gestructureerde gegevens van de pagina (terugval als de tekst niets oplevert)."""
+    mm = re.search(r'<script type="application/ld\+json">(.*?)</script>', t, re.S)
+    if not mm:
+        return None
+    try:
+        rels = json.loads(mm.group(1)).get('albumRelease') or []
+    except Exception:
+        return None
+    if isinstance(rels, dict):
+        rels = [rels]
+    for r in rels:
+        if isinstance(r, dict) and r.get('musicReleaseFormat') == 'DigitalFormat' and isinstance(r.get('offers'), dict):
+            return r['offers']
+    return None
+
+
+def parse_price(t):
+    """Leest het aanbod voor de digitale download uit de zichtbare tekst van de pagina.
+    Geeft (soort, bedrag, munt). Soorten: free, nyp (naam je prijs), min (vanaf), fixed, unknown."""
+    s = re.sub(r'<(script|style)\b.*?</\1>', ' ', t, flags=re.S | re.I)
+    s = html.unescape(re.sub(r'<[^>]+>', ' ', s))
+    s = re.sub(r'\s+', ' ', s)
+    m = re.search(r'(?:Buy|Pre-order) Digital (?:Album|Track)\s*(.{0,90})', s)
+    if m:
+        rest = re.split(r'Send as Gift|Buy |Pre-order|Purchasable|Includes|Download available|Streaming|\bLTD\b', m.group(1))[0]
+        low = rest.lower()
+        pm = re.search(r'([\u20ac$\u00a3])\s?(\d+(?:[.,]\d+)?)\s?([A-Z]{3})?', rest)
+        if pm:
+            amount = float(pm.group(2).replace(',', '.'))
+            cur = pm.group(3) or {'\u20ac': 'EUR', '$': 'USD', '\u00a3': 'GBP'}[pm.group(1)]
+            if amount == 0:
+                return 'free', 0.0, cur
+            return ('min' if 'or more' in low else 'fixed'), amount, cur
+        if 'name your price' in low:
+            return 'nyp', 0.0, ''
+    if re.search(r'\bFree Download\b', s):
+        return 'free', 0.0, ''
+    o = ld_offer(t)
+    if o:
+        if str(o.get('availability', '')).endswith('SoldOut'):
+            return 'soldout', 0.0, ''
+        try:
+            price = float(o.get('price'))
+        except (TypeError, ValueError):
+            price = None
+        if price is not None:
+            cur = o.get('priceCurrency', '') or ''
+            if price == 0:
+                return 'nyp', 0.0, cur
+            minp = (o.get('priceSpecification') or {}).get('minPrice') if isinstance(o.get('priceSpecification'), dict) else None
+            return ('min' if minp and float(minp) > 0 else 'fixed'), price, cur
+    # geen digitaal aanbod, maar wel "Sold Out" (vinyl, cd, cassette): er is niets te koop
+    if re.search(r'\bSold Out\b', s):
+        return 'soldout', 0.0, ''
+    return 'unknown', 0.0, ''
+
+
+def parse_release(t, url):
+    m = metas(t)
+    kind = rid = None
+    mm = re.search(r'EmbeddedPlayer/(?:v=\d+/)?(album|track)=(\d+)', m.get('og:video', '') + ' ' + m.get('twitter:player', ''))
+    if mm:
+        kind, rid = mm.group(1), int(mm.group(2))
+    else:
+        try:
+            j = json.loads(m.get('bc-page-properties', ''))
+            kind, rid = ('album' if j['item_type'] == 'a' else 'track'), int(j['item_id'])
+        except Exception:
+            return None
+    title, artist = m.get('og:title', ''), ''
+    if ', by ' in title:
+        title, artist = title.rsplit(', by ', 1)
+    ld = {}
+    mm = re.search(r'<script type="application/ld\+json">(.*?)</script>', t, re.S)
+    if mm:
+        try:
+            ld = json.loads(mm.group(1))
+        except Exception:
+            ld = {}
+    pub = ld.get('publisher')
+    label = (pub.get('name') if isinstance(pub, dict) else None) or m.get('og:site_name', '')
+    date = ''
+    try:
+        date = email.utils.parsedate_to_datetime(ld.get('datePublished', '')).date().isoformat()
+    except Exception:
+        pass
+    tags = []
+    for x in re.findall(r'bandcamp\.com/discover/([a-z0-9\-]+)\?from=tralbum', t):
+        x = x.replace('-', ' ')
+        if x not in tags:
+            tags.append(x)
+    fans = len(set(re.findall(r'bandcamp\.com/([A-Za-z0-9_\-]+)\?from=fanthanks', t)))
+    related = []
+    for x in re.findall(r'href="(https://[a-z0-9\-]+\.bandcamp\.com/(?:album|track)/[^"?#]+)\?from=footer', t):
+        if x not in related:
+            related.append(x)
+    host = urlparse(url).netloc
+    pk, pa, pc = parse_price(t)
+    return {'key': kind[0] + str(rid), 'id': rid, 'kind': kind, 'url': url, 'title': title.strip(),
+            'artist': artist.strip(), 'label': label.strip(), 'label_url': f'https://{host}',
+            'cover': m.get('og:image', ''), 'tags': tags[:10], 'date': date, 'fans': fans, 'related': related,
+            'price_kind': pk, 'price': pa, 'currency': pc, 'priced': int(time.time())}
+
+
+def parse_label(t, base):
+    out = []
+
+    def add(u):
+        n = norm(urljoin(base + '/', u))
+        if n and n[0] == 'release' and n[1] not in out:
+            out.append(n[1])
+
+    for m in re.finditer(r'href="((?:https://[a-z0-9\-]+\.bandcamp\.com)?/(?:album|track)/[^"?#]+)', t):
+        add(m.group(1))
+    mm = re.search(r'data-client-items="([^"]*)"', t)
+    if mm:
+        try:
+            for it in json.loads(html.unescape(mm.group(1))):
+                if it.get('page_url'):
+                    add(it['page_url'])
+        except Exception:
+            pass
+    return out
+
+
+# ---------------------------------------------------------------- wachtrij en crawler
+def enqueue(url, kind=None, via='', prio=False):
+    """Zet een link in de wachtrij. Met prio=True komt hij vooraan (gebruikt rond gratis muziek)."""
+    n = norm(url)
+    if not n:
+        return 0
+    added = 1 if prio else int(time.time())
+    if not prio and n[0] == 'release':
+        host = urlparse(n[1]).netloc
+        if not q('SELECT 1 FROM releases WHERE url LIKE ? LIMIT 1', (f'https://{host}/%',)) and \
+           not q("SELECT 1 FROM queue WHERE status='done' AND url LIKE ? LIMIT 1", (f'https://{host}/%',)):
+            added = 2          # nieuw label/nieuwe artiest: eerst bekijken, zo groeit de database in de breedte
+    new = run('INSERT OR IGNORE INTO queue(url,kind,status,via,added) VALUES(?,?,?,?,?)',
+              (n[1], kind or n[0], 'pending', via, added))
+    if prio and not new:
+        run("UPDATE queue SET added=1 WHERE url=? AND status='pending' AND added>1", (n[1],))
+    return new
+
+
+def save_release(r, added=None):
+    run('''INSERT OR REPLACE INTO releases(key,id,kind,url,title,artist,label,label_url,cover,tags,date,fans,price_kind,price,currency,priced,source,embed,added)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, COALESCE(?, (SELECT added FROM releases WHERE key=?), ?))''',
+        (r['key'], r['id'], r['kind'], r['url'], r['title'], r['artist'], r['label'], r['label_url'],
+         r['cover'], json.dumps(r['tags']), r['date'], r['fans'], r.get('price_kind', 'unknown'),
+         r.get('price', 0) or 0, r.get('currency', ''), r.get('priced', 0) or 0,
+         r.get('source', 'bandcamp'), r.get('embed', ''),
+         added, r['key'], int(time.time())))
+
+
+# ---------------------------------------------------------------- andere bronnen: taken in de wachtrij
+def enqueue_task(url, kind, via='', prio=False):
+    return run('INSERT OR IGNORE INTO queue(url,kind,status,via,added) VALUES(?,?,?,?,?)',
+               (url, kind, 'pending', via, 1 if prio else int(time.time())))
+
+
+def as_list(v):
+    if v is None:
+        return []
+    return [str(x) for x in v] if isinstance(v, list) else [str(v)]
+
+
+def do_ia(task):
+    """Internet Archive: netlabel-releases (vrij te beluisteren, vaak Creative Commons). Taak 'ia:<pagina>'."""
+    page = int(task.split(':')[1])
+    params = [('q', IA_QUERY), ('fl[]', 'identifier'), ('fl[]', 'title'), ('fl[]', 'creator'), ('fl[]', 'subject'),
+              ('fl[]', 'publisher'), ('fl[]', 'date'), ('rows', IA_ROWS), ('page', page),
+              ('sort[]', 'addeddate desc'), ('output', 'json')]
+    j = json.loads(fetch('https://archive.org/advancedsearch.php?' + urlencode(params)))
+    docs = (j.get('response') or {}).get('docs') or []
+    n = 0
+    for d in docs:
+        ident = str(d.get('identifier') or '').strip()
+        if not re.fullmatch(r'[A-Za-z0-9_.\-]+', ident):
+            continue
+        tags = []
+        for t in as_list(d.get('subject')):
+            for x in re.split(r'[;,]', t):
+                x = x.strip().lower()
+                if 1 < len(x) < 30 and x not in tags and x not in ('netlabel', 'netlabels', 'audio', 'music'):
+                    tags.append(x)
+        label = (as_list(d.get('publisher')) or ['netlabel (Internet Archive)'])[0][:80]
+        save_release({
+            'key': 'i' + ident, 'id': 0, 'kind': 'archive', 'url': 'https://archive.org/details/' + ident,
+            'title': (as_list(d.get('title')) or [ident])[0][:160],
+            'artist': ', '.join(as_list(d.get('creator')))[:120] or 'onbekende artiest',
+            'label': label, 'label_url': '', 'cover': f'https://archive.org/services/img/{ident}',
+            'tags': tags[:8], 'date': (as_list(d.get('date')) or [''])[0][:10], 'fans': -1,
+            'price_kind': 'free', 'price': 0, 'currency': '', 'priced': int(time.time()),
+            'source': 'archive', 'embed': f'https://archive.org/embed/{ident}'})
+        n += 1
+    if len(docs) >= IA_ROWS and page < IA_MAX_PAGES:
+        enqueue_task(f'ia:{page + 1}', 'ia', 'archive')
+    return f'Internet Archive pagina {page}: {n} releases'
+
+
+def mb_get(path, **params):
+    params['fmt'] = 'json'
+    return json.loads(fetch(MB_BASE + path + '?' + urlencode(params)))
+
+
+def bandcamp_links(rels):
+    out = []
+    for r in rels or []:
+        u = ((r.get('url') or {}).get('resource')) or ''
+        if '.bandcamp.com' in u or r.get('type') == 'bandcamp':
+            out.append(u)
+    return out
+
+
+def akey(name):
+    return re.sub(r'\s+', ' ', (name or '').strip().lower())
+
+
+def artist_update(name, **kw):
+    k = akey(name)
+    run('INSERT OR IGNORE INTO artist_info(k,name) VALUES(?,?)', (k, name))
+    for f, v in kw.items():
+        if f in ('labels', 'collabs', 'links'):
+            old = json.loads((q('SELECT ' + f + ' v FROM artist_info WHERE k=?', (k,))[0]['v']) or '[]')
+            v = (old + [x for x in v if x not in old])[:30]
+            v = json.dumps(v, ensure_ascii=False)
+        run('UPDATE artist_info SET ' + f + '=?, updated=? WHERE k=?', (v, int(time.time()), k))
+
+
+VARIOUS = '89ad4ac3-39f7-470e-963a-56509c546377'
+
+
+def do_mb(task):
+    """MusicBrainz. Taak 'mb:<op>:<diepte>:<arg>' (arg kan ':' bevatten). Eén aanvraag per stap."""
+    _, op, depth, arg = task.split(':', 3)
+    depth = int(depth)
+    if op == 'asearch':
+        j = mb_get('artist', query=f'artist:"{arg}"', limit=3)
+        hits = [a for a in j.get('artists', []) if int(a.get('score', 0)) >= 90 and akey(a.get('name')) == akey(arg)] \
+            or [a for a in j.get('artists', []) if int(a.get('score', 0)) >= 95][:1]
+        if not hits:
+            artist_update(arg)
+            return f'MusicBrainz: geen artiest gevonden voor {arg}'
+        mbid = hits[0]['id']
+        artist_update(arg, mbid=mbid)
+        enqueue_task(f'mb:adetail:{depth}:{mbid}:{arg}', 'mb', 'mb', prio=depth == 0)
+        return f'MusicBrainz: {arg} gevonden'
+    if op == 'adetail':
+        mbid, name = arg.split(':', 1)
+        j = mb_get('artist/' + mbid, inc='url-rels')
+        links = bandcamp_links(j.get('relations'))
+        artist_update(name, mbid=mbid, links=links)
+        for u in links:
+            n = norm(u)
+            if n:
+                enqueue(n[1], n[0], 'mb:' + name, prio=True)
+        enqueue_task(f'mb:arels:{depth}:{mbid}:{name}', 'mb', 'mb', prio=depth == 0)
+        if depth < MB_MAX_DEPTH:
+            enqueue_task(f'mb:acollab:{depth}:{mbid}:{name}', 'mb', 'mb', prio=depth == 0)
+        return f'MusicBrainz: {name}: {len(links)} Bandcamp-link(s)'
+    if op == 'arels':
+        mbid, name = arg.split(':', 1)
+        j = mb_get('release', artist=mbid, inc='labels', limit=100)
+        seen = {}
+        for r in j.get('releases', []):
+            for li in r.get('label-info') or []:
+                lb = li.get('label') or {}
+                if lb.get('id') and lb.get('name') and lb['name'] != '[no label]':
+                    seen[lb['id']] = lb['name']
+        artist_update(name, labels=list(seen.values()))
+        for lid, lname in list(seen.items())[:8]:
+            enqueue_task(f'mb:ldetail:{depth}:{lid}:{lname}', 'mb', 'mb', prio=depth == 0)
+        return f'MusicBrainz: {name}: {len(seen)} label(s)'
+    if op == 'ldetail':
+        lid, lname = arg.split(':', 1)
+        j = mb_get('label/' + lid, inc='url-rels')
+        links = bandcamp_links(j.get('relations'))
+        for u in links:
+            n = norm(u)
+            if n:
+                enqueue(n[1], n[0], 'mb-label:' + lname, prio=depth == 0)
+        return f'MusicBrainz: label {lname}: {len(links)} Bandcamp-link(s)'
+    if op == 'acollab':
+        mbid, name = arg.split(':', 1)
+        j = mb_get('recording', artist=mbid, inc='artist-credits', limit=100)
+        others = {}
+        for rec in j.get('recordings', []):
+            for ac in rec.get('artist-credit') or []:
+                a = ac.get('artist') or {}
+                if a.get('id') and a['id'] not in (mbid, VARIOUS) and a.get('name'):
+                    others[a['id']] = a['name']
+        artist_update(name, collabs=list(others.values()))
+        for oid, oname in list(others.items())[:4]:
+            if akey(oname) != akey(name):
+                enqueue_task(f'mb:adetail:{depth + 1}:{oid}:{oname}', 'mb', 'mb')
+        return f'MusicBrainz: {name}: {len(others)} medewerker(s)'
+    if op == 'lsearch':
+        j = mb_get('label', query=f'label:"{arg}"', limit=3)
+        hits = [x for x in j.get('labels', []) if int(x.get('score', 0)) >= 90 and akey(x.get('name')) == akey(arg)]
+        if hits:
+            enqueue_task(f'mb:ldetail:0:{hits[0]["id"]}:{arg}', 'mb', 'mb', prio=True)
+        return f'MusicBrainz: label {arg} gezocht'
+    return f'onbekende taak {task}'
+
+
+
+def dig(now):
+    """Elk uur: oude, obscure muziek opgraven. Haalt de VOLLEDIGE catalogus van een paar bekende labels
+    (niet alleen de nieuwste releases) en zoekt via MusicBrainz verder bij artiesten met weinig supporters."""
+    if now - int(kv_get('last_dig', '0')) < DIG_EVERY:
+        return None
+    kv_set('last_dig', str(now))
+    labs = q("""SELECT label_url, COUNT(*) n FROM releases WHERE label_url!='' AND source='bandcamp'
+                GROUP BY label_url ORDER BY RANDOM() LIMIT 40""")
+    labs.sort(key=lambda x: x['n'])
+    for x in labs[:4]:
+        run("UPDATE queue SET status='pending', via='dig' WHERE url=? AND kind='label'", (x['label_url'],))
+    arts = q("""SELECT artist FROM releases WHERE fans BETWEEN 0 AND 15 AND source='bandcamp'
+                ORDER BY RANDOM() LIMIT 3""")
+    for a in arts:
+        enqueue_task('mb:asearch:0:' + a['artist'].replace(':', ' '), 'mb', 'dig')
+        run("UPDATE queue SET status='pending' WHERE url=? AND status='done'", ('mb:asearch:0:' + a['artist'].replace(':', ' '),))
+    enqueue_task('ia:1', 'ia', 'dig')
+    return f'graven: {len(labs[:4])} labels volledig, {len(arts)} artiesten via MusicBrainz'
+
+
+def crawl_step():
+    """Behandelt een item uit de wachtrij. Geeft een korte tekst, of None als er niets te doen is."""
+    now = int(time.time())
+    run("UPDATE queue SET status='pending' WHERE (kind='label' OR url='ia:1') AND status='done' AND last<?", (now - LABEL_RECHECK,))
+    d = dig(now)
+    if d:
+        return d
+    rows = q("SELECT * FROM queue WHERE status='pending' ORDER BY tries, added LIMIT 1")
+    if not rows:
+        return recheck_one(now)
+    row = rows[0]
+    url = row['url']
+    try:
+        if row['kind'] == 'ia':
+            msg = do_ia(url)
+            run("UPDATE queue SET status='done', last=? WHERE url=?", (now, url))
+            kv_set('last_crawl', str(now))
+            return msg
+        if row['kind'] == 'mb':
+            msg = do_mb(url)
+            run("UPDATE queue SET status='done', last=? WHERE url=?", (now, url))
+            kv_set('last_crawl', str(now))
+            return msg
+        t = fetch(url)
+        if row['kind'] == 'release':
+            r = parse_release(t, url)
+            if r:
+                save_release(r)
+                free = r['price_kind'] in ('free', 'nyp')     # waar gratis muziek is, zoeken we eerst verder
+                enqueue(r['label_url'], 'label', url, prio=free)
+                total = q('SELECT COUNT(*) n FROM releases')[0]['n']
+                if total < MAX_RELEASES:
+                    for u in r['related'][:6]:
+                        enqueue(u, 'release', url, prio=free)
+                msg = f"release: {r['artist']} - {r['title']}"
+            else:
+                msg = 'release zonder herkenbare gegevens'
+        else:
+            found = parse_label(t, url)
+            busy = q("SELECT COUNT(*) n FROM queue WHERE status='pending'")[0]['n']
+            new = sum(enqueue(u, 'release', url) for u in found[:(400 if row['via'] == 'dig' else 60 if busy < 30 else 12)])
+            msg = f'label {urlparse(url).netloc}: {new} nieuwe releases in de wachtrij'
+        run("UPDATE queue SET status='done', last=? WHERE url=?", (now, url))
+        kv_set('last_crawl', str(now))
+        return msg
+    except RateLimited:
+        raise
+    except HTTPError as e:
+        gone = e.code in (404, 410)
+        run('UPDATE queue SET tries=tries+1, status=?, last=? WHERE url=?', ('error' if gone else 'pending', now, url))
+        kv_set('last_error', f'{url}: HTTP {e.code}')
+        return f'fout {e.code}: {url}'
+    except Exception as e:
+        run("UPDATE queue SET tries=tries+1, status=CASE WHEN tries>=2 THEN 'error' ELSE 'pending' END, last=? WHERE url=?", (now, url))
+        kv_set('last_error', f'{url}: {e}')
+        return f'fout: {url} ({e})'
+
+
+def recheck_one(now):
+    """Wachtrij leeg: controleer de oudste prijs opnieuw (gratis-acties komen en gaan)."""
+    rows = q('SELECT url FROM releases WHERE priced<? ORDER BY priced LIMIT 1', (now - PRICE_RECHECK,))
+    if not rows:
+        return None
+    url = rows[0]['url']
+    try:
+        r = parse_release(fetch(url), url)
+        if r:
+            save_release(r)
+        else:
+            run('UPDATE releases SET priced=? WHERE url=?', (now, url))
+        kv_set('last_crawl', str(now))
+        return f'prijs bijgewerkt: {url}'
+    except RateLimited:
+        raise
+    except Exception as e:
+        run('UPDATE releases SET priced=? WHERE url=?', (now, url))
+        kv_set('last_error', f'{url}: {e}')
+        return f'fout bij prijscontrole: {url}'
+
+
+def crawler_loop(stop):
+    while not stop.is_set():
+        try:
+            s = crawl_step()
+        except RateLimited:
+            kv_set('last_error', 'Bandcamp vroeg om te vertragen, 10 minuten pauze')
+            stop.wait(600)
+            continue
+        except Exception as e:
+            kv_set('last_error', str(e))
+            stop.wait(30)
+            continue
+        stop.wait(DELAY if s else 60)
+
+
+# ---------------------------------------------------------------- in- en uitvoer
+def releases_list():
+    out = []
+    for r in q('SELECT * FROM releases ORDER BY added DESC'):
+        r['tags'] = json.loads(r['tags'] or '[]')
+        out.append(r)
+    return out
+
+
+def export_json(path):
+    queue = q("SELECT url,kind,status,via,added,tries,last FROM queue WHERE status!='error'")
+    Path(path).write_text(json.dumps({'generated': int(time.time()), 'releases': releases_list(), 'queue': queue,
+                                      'artists': q('SELECT * FROM artist_info')},
+                                     ensure_ascii=False), encoding='utf-8')
+
+
+def import_json(path):
+    j = json.loads(Path(path).read_text(encoding='utf-8'))
+    for r in j.get('releases', []):
+        r.setdefault('related', [])
+        save_release(r, r.get('added'))
+    for a in j.get('artists', []):
+        run('INSERT OR REPLACE INTO artist_info(k,name,mbid,labels,collabs,links,updated) VALUES(?,?,?,?,?,?,?)',
+            (a['k'], a['name'], a.get('mbid', ''), a.get('labels', '[]'), a.get('collabs', '[]'), a.get('links', '[]'), a.get('updated', 0)))
+    for x in j.get('queue', []):
+        run('INSERT OR IGNORE INTO queue(url,kind,status,via,added,tries,last) VALUES(?,?,?,?,?,?,?)',
+            (x['url'], x['kind'], x.get('status', 'pending'), x.get('via', ''), x.get('added', 0), x.get('tries', 0), x.get('last', 0)))
+
+
+def read_seeds():
+    p = ROOT / 'seeds.txt'
+    if p.exists():
+        for line in p.read_text(encoding='utf-8').splitlines():
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            low = line.lower()
+            if low == '@archive':
+                enqueue_task('ia:1', 'ia', 'seeds.txt', prio=True)
+            elif low.startswith('artist:'):
+                enqueue_task('mb:asearch:0:' + line[7:].strip(), 'mb', 'seeds.txt')
+            elif low.startswith('label:'):
+                enqueue_task('mb:lsearch:0:' + line[6:].strip(), 'mb', 'seeds.txt')
+            else:
+                enqueue(line, via='seeds.txt')
+
+
+def stats():
+    n = lambda sql: q(sql)[0]['n']
+    return {'releases': n('SELECT COUNT(*) n FROM releases'),
+            'pending': n("SELECT COUNT(*) n FROM queue WHERE status='pending'"),
+            'labels': n("SELECT COUNT(*) n FROM queue WHERE kind='label'"),
+            'errors': n("SELECT COUNT(*) n FROM queue WHERE status='error'"),
+            'last_crawl': int(kv_get('last_crawl', '0')), 'last_error': kv_get('last_error', '')}
+
+
+# ---------------------------------------------------------------- lokale server
+LAST_PING = {'t': None}
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=str(ROOT), **k)
+
+    def log_message(self, *a):
+        pass
+
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-cache')
+        super().end_headers()
+
+    def _json(self, obj, code=200):
+        body = json.dumps(obj, ensure_ascii=False).encode('utf-8')
+        self.send_response(code)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        p = urlparse(self.path).path
+        if p == '/api/ping':
+            LAST_PING['t'] = time.time()
+            return self._json({'ok': 1})
+        if p == '/api/releases':
+            return self._json(releases_list())
+        if p == '/api/state':
+            return self._json(json.loads(kv_get('state', '{"liked":[],"seen":[],"cart":[]}')))
+        if p == '/api/stats':
+            return self._json(stats())
+        if p == '/api/artist':
+            name = parse_qs(urlparse(self.path).query).get('name', [''])[0]
+            r = q('SELECT * FROM artist_info WHERE k=?', (akey(name),))
+            if not r:
+                return self._json({})
+            r = r[0]
+            return self._json({'name': r['name'], 'labels': json.loads(r['labels'] or '[]'),
+                               'collabs': json.loads(r['collabs'] or '[]'), 'links': json.loads(r['links'] or '[]'),
+                               'updated': r['updated']})
+        if p.startswith('/api/'):
+            return self._json({'error': 'onbekend'}, 404)
+        if p == '/':
+            self.path = '/index.html'
+            p = '/index.html'
+        if p.lstrip('/') in STATIC:
+            return super().do_GET()
+        self.send_error(404)
+
+    def do_POST(self):
+        p = urlparse(self.path).path
+        if self.headers.get('X-Onderlaag') != '1':      # blokkeert aanvragen van andere websites
+            return self._json({'error': 'verboden'}, 403)
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
+        except Exception:
+            return self._json({'error': 'ongeldige invoer'}, 400)
+        if p == '/api/state':
+            kv_set('state', json.dumps({'liked': list(body.get('liked', [])), 'seen': list(body.get('seen', [])), 'cart': list(body.get('cart', []))}))
+            return self._json({'ok': True})
+        if p == '/api/seed':
+            n = norm(body.get('url', ''))
+            if not n:
+                return self._json({'ok': False, 'error': 'Dat is geen Bandcamp-link van een label, artiest of release.'})
+            enqueue(n[1], n[0], 'handmatig')
+            return self._json({'ok': True, 'kind': n[0], 'url': n[1]})
+        if p == '/api/expand':      # zoek via MusicBrainz meer rond een artiest of label
+            name = str(body.get('artist') or '').strip()[:100]
+            lab = str(body.get('label') or '').strip()[:100]
+            if name and ':' not in name:
+                if not q('SELECT 1 FROM artist_info WHERE k=? AND updated>?', (akey(name), int(time.time()) - 7 * 86400)):
+                    enqueue_task('mb:asearch:0:' + name, 'mb', 'app', prio=True)
+                    run("UPDATE queue SET status='pending' WHERE url=? AND status='done'", ('mb:asearch:0:' + name,))
+            if lab and ':' not in lab:
+                enqueue_task('mb:lsearch:0:' + lab, 'mb', 'app', prio=True)
+            return self._json({'ok': True})
+        if p == '/api/open':      # opent de pagina of koopstap in je gewone browser (daar ben je bij Bandcamp ingelogd)
+            urls = body.get('urls') or ([body['url']] if body.get('url') else [])
+            clean = []
+            for u in urls[:15]:
+                n = norm(u)
+                if re.fullmatch(r'https://archive\.org/details/[A-Za-z0-9_.\-]+', str(u)):
+                    clean.append(str(u))
+                elif n and n[0] == 'release':
+                    clean.append(n[1] + ('' if body.get('page') else '?action=buy'))
+            if not clean:
+                return self._json({'ok': False, 'error': 'Geen geldige release.'})
+            threading.Thread(target=open_many, args=(clean,), daemon=True).start()
+            return self._json({'ok': True, 'n': len(clean)})
+        self._json({'error': 'onbekend'}, 404)
+
+
+def open_many(urls):
+    for u in urls:
+        webbrowser.open(u)
+        time.sleep(0.8)
+
+
+# ---------------------------------------------------------------- venster
+def find_browser():
+    cands = []
+    if sys.platform == 'darwin':
+        for n in ['Google Chrome', 'Microsoft Edge', 'Brave Browser', 'Chromium']:
+            cands.append(f'/Applications/{n}.app/Contents/MacOS/{n}')
+    elif sys.platform.startswith('win'):
+        for base in filter(None, [os.environ.get('PROGRAMFILES'), os.environ.get('PROGRAMFILES(X86)'), os.environ.get('LOCALAPPDATA')]):
+            cands += [base + r'\Google\Chrome\Application\chrome.exe', base + r'\Microsoft\Edge\Application\msedge.exe',
+                      base + r'\BraveSoftware\Brave-Browser\Application\brave.exe']
+    else:
+        for n in ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge', 'brave-browser']:
+            p = shutil.which(n)
+            if p:
+                cands.append(p)
+    return next((c for c in cands if os.path.exists(c)), None)
+
+
+def open_window(url, device):
+    exe = find_browser()
+    w, h = SIZES[device]
+    if exe:
+        subprocess.Popen([exe, f'--app={url}', f'--window-size={w},{h}', f'--user-data-dir={DATA / "browser"}'],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        import webbrowser
+        print('Geen Chrome of Edge gevonden. Ik open je standaardbrowser; maak het venster zelf smaller.')
+        webbrowser.open(url)
+
+
+# ---------------------------------------------------------------- start
+def main():
+    ap = argparse.ArgumentParser(description='Onderlaag')
+    ap.add_argument('device', nargs='?', default='iphone', choices=list(SIZES))
+    ap.add_argument('--port', type=int, default=8137)
+    ap.add_argument('--blijf', action='store_true', help='blijf draaien ook als het venster dicht is')
+    ap.add_argument('--crawl', type=int, metavar='N', help='alleen N stappen zoeken, dan stoppen')
+    ap.add_argument('--export', metavar='PAD', help='schrijf alle releases naar dit json-bestand (met --crawl)')
+    ap.add_argument('--geen-venster', action='store_true')
+    a = ap.parse_args()
+
+    init_db()
+    if (ROOT / 'data.json').exists() and q('SELECT COUNT(*) n FROM releases')[0]['n'] == 0:
+        import_json(ROOT / 'data.json')
+    read_seeds()
+
+    if a.crawl is not None:
+        for i in range(a.crawl):
+            try:
+                s = crawl_step()
+            except RateLimited:
+                print('Bandcamp vraagt om te vertragen; ik stop hier.')
+                break
+            if s is None:
+                break
+            print(s, flush=True)
+            time.sleep(DELAY)
+        if a.export:
+            export_json(a.export)
+            print('Geschreven:', a.export, stats())
+        return
+
+    server = None
+    for port in range(a.port, a.port + 10):
+        try:
+            server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
+            break
+        except OSError:
+            continue
+    if not server:
+        sys.exit('Geen vrije poort gevonden.')
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    stop = threading.Event()
+    threading.Thread(target=crawler_loop, args=(stop,), daemon=True).start()
+    url = f'http://localhost:{server.server_address[1]}/index.html'
+    print('Onderlaag draait op', url)
+    if not a.geen_venster:
+        open_window(url, a.device)
+    try:
+        while True:
+            time.sleep(5)
+            t = LAST_PING['t']
+            if not a.blijf and t and time.time() - t > 180:
+                print('Venster gesloten, ik stop.')
+                break
+    except KeyboardInterrupt:
+        pass
+    stop.set()
+    server.shutdown()
+
+
+if __name__ == '__main__':
+    main()
