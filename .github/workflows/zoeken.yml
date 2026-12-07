@@ -33,7 +33,7 @@ jobs:
         env:
           # Zet je contactadres als repository-variabele ONDERLAAG_UA
           # (Settings > Secrets and variables > Actions > Variables), bv. "Onderlaag/0.2 (jouw@adres)"
-          ONDERLAAG_UA: ${{ vars.ONDERLAAG_UA || 'Onderlaag/0.2 (persoonlijk project)' }}
+          ONDERLAAG_UA: ${{ vars.ONDERLAAG_UA || 'Onderlaag/0.2 (megavinipeefrost@gmail.com)' }}
           ONDERLAAG_DIG: '600'   # elke 10 minuten graven: hele labelcatalogi, MusicBrainz-medewerkers, netlabels
           ONDERLAAG_DELAY: '1.0' # een aanvraag per seconde
         run: |
