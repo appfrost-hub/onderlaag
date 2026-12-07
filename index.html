@@ -258,6 +258,7 @@ function vizControls(){      // knoppen onder het beeld
 let micTried=false;
 async function startMic(){      // luistert naar het geluid van dit tabblad (de muziek zelf), niet naar de microfoon
   if(micTried||VZ.mic)return;micTried=true;
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)||localStorage.getItem('audioNo')==='1')return;   // telefoon of eerder geweigerd: niet meer vragen
   try{
     const st=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'include'});
     st.getVideoTracks().forEach(t=>t.stop());
@@ -265,7 +266,7 @@ async function startMic(){      // luistert naar het geluid van dit tabblad (de 
     VZ.stream=st;VZ.ctx=new (window.AudioContext||window.webkitAudioContext)();await VZ.ctx.resume();
     const src=VZ.ctx.createMediaStreamSource(new MediaStream(st.getAudioTracks()));VZ.an=VZ.ctx.createAnalyser();VZ.an.fftSize=512;VZ.an.smoothingTimeConstant=.5;src.connect(VZ.an);
     VZ.buf=new Uint8Array(VZ.an.frequencyBinCount);VZ.mic=true;st.getAudioTracks()[0].onended=()=>{VZ.mic=false;VZ.an=null;};if(VZ.inst)VZ.inst.kick();
-  }catch(e){VZ.mic=false;}
+  }catch(e){VZ.mic=false;try{localStorage.setItem('audioNo','1')}catch(_){}}
 }
 document.addEventListener('pointerdown',startMic,{once:true});
 
