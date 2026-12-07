@@ -10,11 +10,12 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 - `index.html`: de hele interface in één bestand (geen build). Twee modi: API-modus (met `onderlaag.py`) en statische modus (GitHub Pages, leest `data.json`, likes in localStorage).
 - `seeds.txt`: startpunten. Regels: Bandcamp-URL, `label: Naam` of `artist: Naam` (via MusicBrainz), `@archive` (Internet Archive netlabels).
 - `data.json`: export van de database voor de statische versie. `sw.js`, `manifest.webmanifest`, iconen: PWA.
-- `.github/workflows/zoeken.yml`: taak elke 6 uur, `python3 onderlaag.py --crawl 5000 --minuten 50 --export data.json` met `ONDERLAAG_DIG=600`, en commit van `data.json`. De wachtrij (ook fouten) zit in `data.json`, zodat elke run verdergaat. De statische app haalt `data.json` elke 30 min en bij terugkeren opnieuw op.
+- `.github/workflows/zoeken.yml`: taak elke 6 uur, in blokjes van 4/10/10/10/10 min (`ONDERLAAG_DELAY=1.0`) `python3 onderlaag.py --crawl 5000 --minuten M --export data.json` met commit na elk blokje, met `ONDERLAAG_DIG=600`, en commit van `data.json`. De wachtrij (ook fouten) zit in `data.json`, zodat elke run verdergaat. De statische app haalt `data.json` elke 30 min en bij terugkeren opnieuw op.
 - `start.bat`, `start.sh`, `LEESMIJ.md`: gebruik.
 - Tests staan niet in de repo. Ze gebruikten een nagemaakte `fetch` met synthetische Bandcamp-, MusicBrainz- en Internet Archive-antwoorden. Schrijf ze opnieuw als je ze nodig hebt (`tests/test_onderlaag.py`).
 
 ## Hoe de zoeker werkt
+- Labelpagina's bewaren meteen alle releases licht (`label_items`, `save_light`: titel, artiest, hoes, tags van de release die naar het label leidde). Labels krijgen voorrang (`added=2`). Volledige gegevens komen later van de releasepagina. Internet Archive: 100 per pagina.
 - Wachtrij (`queue`) met soorten `release`, `label`, `ia`, `mb`. Eén aanvraag per 1,5 s (`DELAY`). 429/503 geeft 10 minuten pauze.
 - Bandcamp wordt gelezen via publieke pagina's (meta-tags, ld+json, `bc-page-properties`, `?from=footer` links, `data-client-items`). Sleutels `a<id>` en `t<id>`. Supporters-aantal (`fans`) is een indicatie voor "klein".
 - Prijsherkenning (`parse_price`): `free`, `nyp`, `min`, `fixed`, `soldout`, `unknown`. Uitverkocht wordt alleen gezet als er geen digitale versie meer is (op Bandcamp slaat "Sold Out" vaak alleen op vinyl).
