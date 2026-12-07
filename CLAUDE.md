@@ -22,6 +22,7 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 - Breed zoeken: releases van nog onbekende labels krijgen voorrang (`added=2`), van elke release worden "ook leuk"-links gevolgd, labels leveren 12 releases per keer (400 bij het uurlijkse graven, `dig()`), labels worden elke 6 uur herzien, prijzen wekelijks.
 - Internet Archive (`do_ia`): zoek-API `advancedsearch.php`, collectie `netlabels`, nieuwe kolommen `source` en `embed`.
 - MusicBrainz (`do_mb`): taken `mb:<op>:<diepte>:<arg>` met ops `asearch`, `adetail`, `arels`, `ldetail`, `acollab`, `lsearch`. Opslag in tabel `artist_info`. Max diepte 2. MusicBrainz vraagt een eigen e-mailadres in de User-Agent (`ONDERLAAG_UA`).
+- Audius (`do_audius`, taak `au:<zoekterm>`): host via `https://api.audius.co`, `/v1/tracks/search`. Mixcloud (`do_mixcloud`, taak `mx:<zoekterm>`): `api.mixcloud.com/search/?type=cloudcast` (DJ-mixen). Seeds `audius: term` en `mixcloud: term`. Worden elke 6 uur opnieuw gezocht. Veldnamen ONGETEST tegen de live API's. Bronnen in de app: `SRC` in index.html.
 - API: GET `/api/ping|releases|state|stats|artist?name=`, POST (header `X-Onderlaag: 1`) `/api/state|seed|open|expand`.
 - ONGETEST tegen de live diensten: MusicBrainz- en Internet Archive-veldnamen komen uit documentatie en geheugen. Controleer ze als er niets binnenkomt (`last_error` in Bronnen).
 
@@ -38,5 +39,5 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 - Op iPhone (Safari) geen tabbladgeluid, dus geen echte beat. Idee: Internet Archive-audio analyseren (CORS onbekend).
 - Statische versie heeft geen live zoeker, geen MusicBrainz-paneel en bewaart likes alleen lokaal.
 - Bandcamp kan GitHub-servers blokkeren. Dan lokaal `--crawl` draaien en `data.json` uploaden.
-- Curatie: eerste ronde staat in `seeds.txt`. Trip-hop en minimal house zijn nog dun.
+- Curatie: eerste ronde staat in `seeds.txt`. Trip-hop en minimal house zijn nog dun. Slap funk, dirty/jackin'/ghetto house toegevoegd (SlapFunk Records e.a.).
 - Scrapen is een grijs gebied. Houd het bij persoonlijk gebruik, laag tempo en een duidelijke User-Agent.

@@ -16,6 +16,7 @@ import email.utils
 import html
 import json
 import os
+import random
 import re
 import shutil
 import sqlite3
@@ -27,7 +28,7 @@ import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, urlencode, urljoin, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urljoin, urlparse
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent
@@ -48,7 +49,9 @@ MB_MAX_DEPTH = 2            # hoe ver we van een startartiest weg graven (arties
 MB_BASE = 'https://musicbrainz.org/ws/2/'
 IA_QUERY = ('collection:netlabels AND mediatype:audio AND subject:(breakbeat OR breaks OR idm OR downtempo OR '
             '"trip hop" OR trip-hop OR electro OR glitch OR dub OR "dub techno" OR jungle OR "drum and bass" OR '
-            'techno OR electronica OR leftfield OR acid OR ambient)')
+            'techno OR electronica OR leftfield OR acid OR ambient OR house OR "ghetto house" OR "jackin house" OR '
+            '"funky house" OR "deep house" OR "chicago house")')
+AUDIUS_FALLBACK = 'https://discoveryprovider.audius.co'
 SIZES = {'iphone': (390, 844), 'ipad': (820, 1180)}
 STATIC = {'index.html', 'manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png',
           'apple-touch-icon.png', 'data.json'}
@@ -417,6 +420,85 @@ def do_ia(task):
     return f'Internet Archive pagina {page}: {n} releases'
 
 
+def as_tags(v, limit=8):
+    out = []
+    for t in (v if isinstance(v, list) else re.split(r'[;,#]', str(v or ''))):
+        t = (t.get('name') if isinstance(t, dict) else str(t or '')).strip().lower()
+        if 1 < len(t) < 30 and t not in out:
+            out.append(t)
+    return out[:limit]
+
+
+def audius_host():
+    """Audius heeft meerdere servers; api.audius.co geeft een lijst. Onthouden voor een uur."""
+    h, t = kv_get('audius_host', ''), int(kv_get('audius_host_t', '0'))
+    if h and time.time() - t < 3600:
+        return h
+    try:
+        hosts = [x for x in json.loads(fetch('https://api.audius.co')).get('data') or [] if str(x).startswith('https://')]
+        h = random.choice(hosts) if hosts else AUDIUS_FALLBACK
+    except RateLimited:
+        raise
+    except Exception:
+        h = AUDIUS_FALLBACK
+    kv_set('audius_host', h)
+    kv_set('audius_host_t', str(int(time.time())))
+    return h
+
+
+def do_audius(task):
+    """Audius: gratis te beluisteren muziekplatform met veel kleine producers. Taak 'au:<zoekterm>'."""
+    term = task.split(':', 1)[1]
+    j = json.loads(fetch(audius_host() + '/v1/tracks/search?' + urlencode({'query': term, 'app_name': 'onderlaag'})))
+    n = 0
+    for d in j.get('data') or []:
+        tid, perma = str(d.get('id') or ''), str(d.get('permalink') or '')
+        if not re.fullmatch(r'[A-Za-z0-9]+', tid) or not perma.startswith('/') or d.get('is_streamable') is False:
+            continue
+        u = d.get('user') or {}
+        art = d.get('artwork') or {}
+        tags = as_tags([d.get('genre') or ''] + as_tags(d.get('tags')) + [d.get('mood') or ''])
+        if term.lower() not in tags:
+            tags.insert(1, term.lower())
+        name = str(u.get('name') or u.get('handle') or 'onbekende artiest')[:120]
+        save_release({
+            'key': 'u' + tid, 'id': 0, 'kind': 'audius', 'url': 'https://audius.co' + perma,
+            'title': str(d.get('title') or '')[:160] or 'zonder titel', 'artist': name, 'label': name,
+            'label_url': '', 'cover': str(art.get('480x480') or art.get('150x150') or ''),
+            'tags': tags[:8], 'date': str(d.get('release_date') or '')[:10], 'fans': -1,
+            'price_kind': 'free' if d.get('is_downloadable') else 'unknown', 'price': 0, 'currency': '',
+            'priced': int(time.time()), 'source': 'audius',
+            'embed': f'https://audius.co/embed/track/{tid}?flavor=card'})
+        n += 1
+    return f'Audius "{term}": {n} nummers'
+
+
+def do_mixcloud(task):
+    """Mixcloud: DJ-mixen, goed om nieuwe artiesten te leren kennen. Taak 'mx:<zoekterm>'."""
+    term = task.split(':', 1)[1]
+    j = json.loads(fetch('https://api.mixcloud.com/search/?' + urlencode({'q': term, 'type': 'cloudcast', 'limit': 50})))
+    n = 0
+    for d in j.get('data') or []:
+        key, url = str(d.get('key') or ''), str(d.get('url') or '')
+        if not re.fullmatch(r'/[A-Za-z0-9_\-]+/[^\s"<>]+/', key) or not url.startswith('https://www.mixcloud.com/'):
+            continue
+        u = d.get('user') or {}
+        pic = d.get('pictures') or {}
+        tags = as_tags(d.get('tags'))
+        if term.lower() not in tags:
+            tags.insert(0, term.lower())
+        name = str(u.get('name') or u.get('username') or 'onbekende dj')[:120]
+        save_release({
+            'key': 'm' + key, 'id': 0, 'kind': 'mix', 'url': url,
+            'title': str(d.get('name') or '')[:160] or 'mix', 'artist': name, 'label': name, 'label_url': '',
+            'cover': str(pic.get('extra_large') or pic.get('large') or pic.get('medium') or ''),
+            'tags': tags[:8], 'date': str(d.get('created_time') or '')[:10], 'fans': -1,
+            'price_kind': 'free', 'price': 0, 'currency': '', 'priced': int(time.time()), 'source': 'mixcloud',
+            'embed': 'https://www.mixcloud.com/widget/iframe/?hide_cover=1&mini=1&light=1&feed=' + quote(key, safe='')})
+        n += 1
+    return f'Mixcloud "{term}": {n} mixen'
+
+
 def mb_get(path, **params):
     params['fmt'] = 'json'
     return json.loads(fetch(MB_BASE + path + '?' + urlencode(params)))
@@ -546,7 +628,7 @@ def dig(now):
 def crawl_step():
     """Behandelt een item uit de wachtrij. Geeft een korte tekst, of None als er niets te doen is."""
     now = int(time.time())
-    run("UPDATE queue SET status='pending' WHERE (kind='label' OR url='ia:1') AND status='done' AND last<?", (now - LABEL_RECHECK,))
+    run("UPDATE queue SET status='pending' WHERE (kind IN ('label','au','mx') OR url='ia:1') AND status='done' AND last<?", (now - LABEL_RECHECK,))
     d = dig(now)
     if d:
         return d
@@ -561,8 +643,8 @@ def crawl_step():
             run("UPDATE queue SET status='done', last=? WHERE url=?", (now, url))
             kv_set('last_crawl', str(now))
             return msg
-        if row['kind'] == 'mb':
-            msg = do_mb(url)
+        if row['kind'] in ('mb', 'au', 'mx'):
+            msg = {'mb': do_mb, 'au': do_audius, 'mx': do_mixcloud}[row['kind']](url)
             run("UPDATE queue SET status='done', last=? WHERE url=?", (now, url))
             kv_set('last_crawl', str(now))
             return msg
@@ -608,7 +690,7 @@ def crawl_step():
 
 def recheck_one(now):
     """Wachtrij leeg: controleer de oudste prijs opnieuw (gratis-acties komen en gaan)."""
-    rows = q('SELECT url FROM releases WHERE priced<? ORDER BY priced LIMIT 1', (now - PRICE_RECHECK,))
+    rows = q("SELECT url FROM releases WHERE priced<? AND COALESCE(source,'bandcamp')='bandcamp' ORDER BY priced LIMIT 1", (now - PRICE_RECHECK,))
     if not rows:
         return None
     url = rows[0]['url']
@@ -683,6 +765,10 @@ def read_seeds():
             low = line.lower()
             if low == '@archive':
                 enqueue_task('ia:1', 'ia', 'seeds.txt', prio=True)
+            elif low.startswith('audius:'):
+                enqueue_task('au:' + line[7:].strip(), 'au', 'seeds.txt', prio=True)
+            elif low.startswith('mixcloud:'):
+                enqueue_task('mx:' + line[9:].strip(), 'mx', 'seeds.txt')
             elif low.startswith('artist:'):
                 enqueue_task('mb:asearch:0:' + line[7:].strip(), 'mb', 'seeds.txt')
             elif low.startswith('label:'):
@@ -784,7 +870,7 @@ class Handler(SimpleHTTPRequestHandler):
             clean = []
             for u in urls[:15]:
                 n = norm(u)
-                if re.fullmatch(r'https://archive\.org/details/[A-Za-z0-9_.\-]+', str(u)):
+                if re.fullmatch(r'https://(archive\.org/details/[A-Za-z0-9_.\-]+|audius\.co/[^\s"<>]+|www\.mixcloud\.com/[^\s"<>]+)', str(u)):
                     clean.append(str(u))
                 elif n and n[0] == 'release':
                     clean.append(n[1] + ('' if body.get('page') else '?action=buy'))

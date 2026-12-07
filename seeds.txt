@@ -88,3 +88,42 @@ label: Crazylegs
 label: XCPT
 label: Rising High
 label: More Rockers
+
+# --- slap funk, dirty / jackin' / ghetto house
+https://slapfunk.bandcamp.com
+https://djslugomusic.bandcamp.com
+https://djdeeon1.bandcamp.com
+https://jackjunior.bandcamp.com
+label: SlapFunk Records
+label: Dance Mania
+label: Relief Records
+label: Classic Music Company
+label: Glasgow Underground
+label: Dirtybird
+artist: DJ Sneak
+artist: Paul Johnson
+artist: DJ Funk
+artist: Gant-Man
+artist: Derrick Carter
+artist: Boo Williams
+
+# --- andere bronnen dan Bandcamp: "audius: zoekterm" (gratis nummers) en "mixcloud: zoekterm" (DJ-mixen)
+audius: ghetto house
+audius: jackin house
+audius: dirty house
+audius: funky house
+audius: breakbeat
+audius: electro
+audius: idm
+audius: trip hop
+audius: dub techno
+audius: minimal
+audius: uk bass
+audius: downtempo
+mixcloud: slap funk
+mixcloud: dirty house
+mixcloud: jackin house
+mixcloud: ghetto house
+mixcloud: electro breaks
+mixcloud: dub techno
+mixcloud: trip hop
