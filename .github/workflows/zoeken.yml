@@ -32,11 +32,12 @@ jobs:
           # (Settings > Secrets and variables > Actions > Variables), bv. "Onderlaag/0.2 (jouw@adres)"
           ONDERLAAG_UA: ${{ vars.ONDERLAAG_UA || 'Onderlaag/0.2 (persoonlijk project)' }}
           ONDERLAAG_DIG: '600'   # elke 10 minuten graven: hele labelcatalogi, MusicBrainz-medewerkers, netlabels
+          ONDERLAAG_DELAY: '1.0' # een aanvraag per seconde
         run: |
           git config user.name "onderlaag-zoeker"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # in blokjes zoeken: na elk blokje staat data.json al online, zo zie je snel nieuwe liedjes
-          for min in 5 10 10 10 10; do
+          for min in 4 10 10 10 10; do
             python3 onderlaag.py --crawl 5000 --minuten "$min" --export data.json || true
             git add data.json
             if ! git diff --cached --quiet; then

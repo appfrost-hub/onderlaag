@@ -36,12 +36,12 @@ DATA.mkdir(parents=True, exist_ok=True)
 DB = DATA / 'onderlaag.db'
 # Zet hier of in de omgevingsvariabele ONDERLAAG_UA een contactadres, dat is netjes tegenover Bandcamp.
 UA = os.environ.get('ONDERLAAG_UA', 'Onderlaag/0.2 (persoonlijk testproject)')
-DELAY = 1.5                 # seconden tussen twee aanvragen
+DELAY = float(os.environ.get('ONDERLAAG_DELAY', 1.5))  # seconden tussen twee aanvragen
 LABEL_RECHECK = 6 * 3600   # label-pagina's opnieuw bekijken na 12 uur (daar komen nieuwe releases)
 FOLLOW_MAX_FANS = 60        # alleen "ook leuk"-links volgen vanaf kleine releases
 MAX_RELEASES = 12000
 PRICE_RECHECK = 7 * 86400   # prijzen (gratis-acties!) elke week opnieuw controleren
-IA_ROWS = 50                # resultaten per Internet Archive-pagina
+IA_ROWS = 100               # resultaten per Internet Archive-pagina
 IA_MAX_PAGES = 200
 DIG_EVERY = int(os.environ.get('ONDERLAAG_DIG', 3600))  # elk uur extra diep graven (GitHub-taak: vaker)
 MB_MAX_DEPTH = 2            # hoe ver we van een startartiest weg graven (artiest -> medewerker -> medewerker)
@@ -262,6 +262,55 @@ def parse_release(t, url):
             'price_kind': pk, 'price': pa, 'currency': pc, 'priced': int(time.time())}
 
 
+def label_items(t, base):
+    """Snelle weg: haalt titel, artiest en hoes van ALLE releases op een labelpagina in een keer.
+    Zo levert een labelpagina tientallen releases op in plaats van een. De volledige gegevens
+    (tags, prijs, supporters) komen later, wanneer de releasepagina zelf bekeken wordt."""
+    m = metas(t)
+    label = m.get('og:site_name') or m.get('og:title') or urlparse(base).netloc.split('.')[0]
+    host = urlparse(base).netloc
+    items = {}
+    mm = re.search(r'data-client-items="([^"]*)"', t)
+    if mm:
+        try:
+            for it in json.loads(html.unescape(mm.group(1))):
+                kind, rid, pu = it.get('type'), it.get('id'), it.get('page_url')
+                if kind not in ('album', 'track') or not rid or not pu:
+                    continue
+                art = it.get('art_id')
+                items[kind[0] + str(rid)] = {
+                    'key': kind[0] + str(rid), 'id': int(rid), 'kind': kind, 'url': urljoin(f'https://{host}/', pu),
+                    'title': str(it.get('title') or '').strip(),
+                    'artist': str(it.get('artist') or it.get('band_name') or '').strip(),
+                    'cover': f'https://f4.bcbits.com/img/a{int(art):010d}_5.jpg' if art else ''}
+        except Exception:
+            pass
+    for li in re.finditer(r'<li[^>]*data-item-id="(album|track)-(\d+)"[^>]*>(.*?)</li>', t, re.S):
+        kind, rid, body = li.group(1), li.group(2), li.group(3)
+        key = kind[0] + rid
+        h = re.search(r'href="([^"?#]+)', body)
+        if not h:
+            continue
+        img = re.search(r'<img[^>]*?(?:data-original|src)="(https://f4\.bcbits\.com/img/[^"]+)"', body)
+        tt = re.search(r'<p class="title">(.*?)</p>', body, re.S)
+        title, artist = '', ''
+        if tt:
+            a = re.search(r'<span class="artist-override">(.*?)</span>', tt.group(1), re.S)
+            artist = html.unescape(re.sub(r'<[^>]+>', '', a.group(1))).strip() if a else ''
+            title = html.unescape(re.sub(r'<[^>]+>', '', re.sub(r'<span class="artist-override">.*?</span>', '', tt.group(1), flags=re.S))).strip()
+        old = items.get(key, {})
+        items[key] = {'key': key, 'id': int(rid), 'kind': kind, 'url': old.get('url') or urljoin(f'https://{host}/', h.group(1)),
+                      'title': old.get('title') or title, 'artist': old.get('artist') or artist,
+                      'cover': old.get('cover') or (img.group(1) if img else '')}
+    out = []
+    for it in items.values():
+        if not it['title'] or not norm(it['url']):
+            continue
+        it.update(artist=it['artist'] or html.unescape(label), label=html.unescape(label), label_url=f'https://{host}')
+        out.append(it)
+    return out
+
+
 def parse_label(t, base):
     out = []
 
@@ -290,6 +339,8 @@ def enqueue(url, kind=None, via='', prio=False):
     if not n:
         return 0
     added = 1 if prio else int(time.time())
+    if not prio and n[0] == 'label':
+        added = 2              # een labelpagina levert tientallen releases in een keer: vroeg bekijken
     if not prio and n[0] == 'release':
         host = urlparse(n[1]).netloc
         if not q('SELECT 1 FROM releases WHERE url LIKE ? LIMIT 1', (f'https://{host}/%',)) and \
@@ -300,6 +351,14 @@ def enqueue(url, kind=None, via='', prio=False):
     if prio and not new:
         run("UPDATE queue SET added=1 WHERE url=? AND status='pending' AND added>1", (n[1],))
     return new
+
+
+def save_light(it, tags):
+    """Bewaart een release van een labelpagina, maar overschrijft nooit volledige gegevens."""
+    return run('''INSERT OR IGNORE INTO releases(key,id,kind,url,title,artist,label,label_url,cover,tags,date,fans,added)
+                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+               (it['key'], it['id'], it['kind'], it['url'], it['title'][:160], it['artist'][:120], it['label'][:80],
+                it['label_url'], it['cover'], json.dumps(tags), '', -1, int(time.time())))
 
 
 def save_release(r, added=None):
@@ -523,9 +582,14 @@ def crawl_step():
                 msg = 'release zonder herkenbare gegevens'
         else:
             found = parse_label(t, url)
+            src = q('SELECT tags FROM releases WHERE url=?', (row['via'],)) if row['via'] else []
+            if not src:
+                src = q("SELECT tags FROM releases WHERE label_url=? AND tags!='[]' LIMIT 1", (url,))
+            tags = json.loads(src[0]['tags'])[:5] if src else []
+            light = sum(save_light(it, tags) for it in label_items(t, url))
             busy = q("SELECT COUNT(*) n FROM queue WHERE status='pending'")[0]['n']
             new = sum(enqueue(u, 'release', url) for u in found[:(400 if row['via'] == 'dig' else 60 if busy < 30 else 12)])
-            msg = f'label {urlparse(url).netloc}: {new} nieuwe releases in de wachtrij'
+            msg = f'label {urlparse(url).netloc}: {light} releases bewaard, {new} in de wachtrij'
         run("UPDATE queue SET status='done', last=? WHERE url=?", (now, url))
         kv_set('last_crawl', str(now))
         return msg
