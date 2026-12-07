@@ -10,7 +10,7 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 - `index.html`: de hele interface in één bestand (geen build). Twee modi: API-modus (met `onderlaag.py`) en statische modus (GitHub Pages, leest `data.json`, likes in localStorage).
 - `seeds.txt`: startpunten. Regels: Bandcamp-URL, `label: Naam` of `artist: Naam` (via MusicBrainz), `@archive` (Internet Archive netlabels).
 - `data.json`: export van de database voor de statische versie. `sw.js`, `manifest.webmanifest`, iconen: PWA.
-- `.github/workflows/zoeken.yml`: taak elke 6 uur, `python3 onderlaag.py --crawl 5000 --minuten 50 --export data.json` met `ONDERLAAG_DIG=600`, en commit van `data.json`. De wachtrij (ook fouten) zit in `data.json`, zodat elke run verdergaat. De statische app haalt `data.json` elke 30 min en bij terugkeren opnieuw op.
+- `.github/workflows/zoeken.yml`: taak elke 6 uur, in blokjes van 5/10/10/10/10 min `python3 onderlaag.py --crawl 5000 --minuten M --export data.json` met commit na elk blokje, met `ONDERLAAG_DIG=600`, en commit van `data.json`. De wachtrij (ook fouten) zit in `data.json`, zodat elke run verdergaat. De statische app haalt `data.json` elke 30 min en bij terugkeren opnieuw op.
 - `start.bat`, `start.sh`, `LEESMIJ.md`: gebruik.
 - Tests staan niet in de repo. Ze gebruikten een nagemaakte `fetch` met synthetische Bandcamp-, MusicBrainz- en Internet Archive-antwoorden. Schrijf ze opnieuw als je ze nodig hebt (`tests/test_onderlaag.py`).
 

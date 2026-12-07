@@ -26,23 +26,22 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Zoeken en dieper graven
+      - name: Zoeken, dieper graven en tussendoor bewaren
         env:
           # Zet je contactadres als repository-variabele ONDERLAAG_UA
           # (Settings > Secrets and variables > Actions > Variables), bv. "Onderlaag/0.2 (jouw@adres)"
           ONDERLAAG_UA: ${{ vars.ONDERLAAG_UA || 'Onderlaag/0.2 (persoonlijk project)' }}
           ONDERLAAG_DIG: '600'   # elke 10 minuten graven: hele labelcatalogi, MusicBrainz-medewerkers, netlabels
-        run: python3 onderlaag.py --crawl 5000 --minuten 50 --export data.json
-
-      - name: data.json bewaren
         run: |
           git config user.name "onderlaag-zoeker"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data.json
-          if git diff --cached --quiet; then
-            echo "Niets nieuws gevonden."
-          else
-            git commit -m "Nieuwe releases $(date -u +'%Y-%m-%d %H:%M')"
-            git pull --rebase origin "${GITHUB_REF_NAME}" || true
-            git push
-          fi
+          # in blokjes zoeken: na elk blokje staat data.json al online, zo zie je snel nieuwe liedjes
+          for min in 5 10 10 10 10; do
+            python3 onderlaag.py --crawl 5000 --minuten "$min" --export data.json || true
+            git add data.json
+            if ! git diff --cached --quiet; then
+              git commit -q -m "Nieuwe releases $(date -u +'%Y-%m-%d %H:%M')"
+              git pull -q --rebase origin "${GITHUB_REF_NAME}" || true
+              git push -q || true
+            fi
+          done
