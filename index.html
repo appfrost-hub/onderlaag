@@ -321,13 +321,18 @@ async function boot(){
   try{
     if(MODE==='api'){R=await jget('api/releases');ST=Object.assign(ST,await jget('api/state'));
       setInterval(()=>fetch('api/ping').catch(()=>{}),10000);setInterval(refresh,60000);}
-    else{const j=await jget('data.json');R=j.releases;GEN=j.generated;try{ST=Object.assign(ST,JSON.parse(localStorage.getItem('st')||'{}'))}catch(e){}}
+    else{const j=await jget('data.json');R=j.releases;GEN=j.generated;try{ST=Object.assign(ST,JSON.parse(localStorage.getItem('st')||'{}'))}catch(e){}
+      setInterval(refreshStatic,30*60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshStatic();});}
   }catch(e){$('view').innerHTML='<div class="empty">Kon de gegevens niet laden.</div>';return;}
   R.forEach(prep);
   SEEN=new Set(ST.seen);cartCount();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   next(false);
 }
+// statische versie: de GitHub-taak zet elke 6 uur een nieuwe data.json klaar, die halen we op zonder herladen
+async function refreshStatic(){try{const j=await jget('data.json');if(j.generated===GEN)return;
+  const had=R.length;R=j.releases;GEN=j.generated;R.forEach(prep);
+  if(!cur&&tab==='d'&&R.length>had)next(false);if(tab==='b'||tab==='s')render();}catch(e){}}
 async function refresh(){try{STATS=await jget('api/stats');
   if(STATS.releases!==R.length||STATS.last_crawl!==(STATS._lc||0)){STATS._lc=STATS.last_crawl;const had=R.length;R=await jget('api/releases');R.forEach(prep);
     if(!cur&&tab==='d'&&R.length>had)next(false);}
@@ -542,7 +547,7 @@ function cartView(v){
   v.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{toggleCart(b.dataset.x);render();});
 }
 function sources(v){
-  if(MODE==='static'){v.innerHTML=`<div class="box"><b>${R.length} releases</b><br>Deze versie wordt automatisch bijgewerkt. Laatste update: ${when(GEN)}.</div>`;return;}
+  if(MODE==='static'){v.innerHTML=`<div class="box"><b>${R.length} releases</b><br>Deze versie wordt elke 6 uur automatisch bijgewerkt en zoekt telkens dieper. Laatste update: ${when(GEN)}.</div>`;return;}
   const s=STATS,fr=R.filter(isFree).length,ia=R.filter(r=>r.source==='archive').length,nl=new Set(R.map(r=>lc(r.label))).size;
   v.innerHTML=`<div class="box"><b>${R.length} releases in je database</b><br>${nl} verschillende labels · ${ia} van Internet Archive<br>${fr} gratis of naam je prijs<br>${s?`${s.pending} in de wachtrij · ${s.labels} labels gevolgd · ${s.errors} mislukt<br>Laatst gezocht: ${when(s.last_crawl)}${s.last_error?`<br><small>Laatste fout: ${esc(s.last_error)}</small>`:''}`:'Even laden…'}</div>
   <div class="box">De zoeker volgt je labels en kijkt elke 12 uur of er nieuwe releases zijn. Prijzen controleert hij elke week opnieuw. Via MusicBrainz zoekt hij waar artiesten nog meer uitbrachten en met wie ze samenwerken, en uit de netlabels van Internet Archive komt gratis muziek.</div>

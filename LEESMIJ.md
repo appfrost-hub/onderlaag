@@ -54,8 +54,8 @@ afspeelaantallen vrij, dus dat is alleen een achtergrondindicatie.
 ## Ook zonder je computer: gratis online met automatische updates
 1. Maak een gratis account op github.com en een nieuwe repository. Upload deze hele map (met de verborgen map .github).
 2. Repository > Settings > Pages > Branch: main, map: / (root). Je krijgt een link naar je site.
-3. Repository > Actions: de taak "Nieuwe releases zoeken" draait elke nacht en werkt data.json bij.
-   Je kunt hem ook met de hand starten ("Run workflow"). Zet eerst je e-mailadres in .github/workflows/zoeken.yml.
+3. Repository > Actions: de taak "Nieuwe releases zoeken" draait elke 6 uur (50 minuten zoeken) en werkt data.json bij. Hij gaat telkens verder waar hij stopte en graaft elke keer dieper.
+   Je kunt hem ook met de hand starten ("Run workflow"). Zet eerst je e-mailadres als variabele ONDERLAAG_UA (Settings > Secrets and variables > Actions > Variables).
 4. Open de link op je iPhone in Safari > Delen > Zet op beginscherm.
 Let op: Bandcamp kan aanvragen vanaf GitHub-servers weigeren. Dan blijft data.json gewoon staan en kun je
 data.json lokaal bijwerken: python3 onderlaag.py --crawl 150 --export data.json en dat uploaden.

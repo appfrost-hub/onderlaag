@@ -43,7 +43,7 @@ MAX_RELEASES = 12000
 PRICE_RECHECK = 7 * 86400   # prijzen (gratis-acties!) elke week opnieuw controleren
 IA_ROWS = 50                # resultaten per Internet Archive-pagina
 IA_MAX_PAGES = 200
-DIG_EVERY = 3600            # elk uur extra diep graven naar oudere, obscure muziek
+DIG_EVERY = int(os.environ.get('ONDERLAAG_DIG', 3600))  # elk uur extra diep graven (GitHub-taak: vaker)
 MB_MAX_DEPTH = 2            # hoe ver we van een startartiest weg graven (artiest -> medewerker -> medewerker)
 MB_BASE = 'https://musicbrainz.org/ws/2/'
 IA_QUERY = ('collection:netlabels AND mediatype:audio AND subject:(breakbeat OR breaks OR idm OR downtempo OR '
@@ -589,7 +589,8 @@ def releases_list():
 
 
 def export_json(path):
-    queue = q("SELECT url,kind,status,via,added,tries,last FROM queue WHERE status!='error'")
+    # ook de foutieve links bewaren, anders worden dode pagina's bij elke GitHub-run opnieuw geprobeerd
+    queue = q("SELECT url,kind,status,via,added,tries,last FROM queue")
     Path(path).write_text(json.dumps({'generated': int(time.time()), 'releases': releases_list(), 'queue': queue,
                                       'artists': q('SELECT * FROM artist_info')},
                                      ensure_ascii=False), encoding='utf-8')
@@ -773,6 +774,7 @@ def main():
     ap.add_argument('--port', type=int, default=8137)
     ap.add_argument('--blijf', action='store_true', help='blijf draaien ook als het venster dicht is')
     ap.add_argument('--crawl', type=int, metavar='N', help='alleen N stappen zoeken, dan stoppen')
+    ap.add_argument('--minuten', type=float, metavar='M', help='met --crawl: stop ook na M minuten')
     ap.add_argument('--export', metavar='PAD', help='schrijf alle releases naar dit json-bestand (met --crawl)')
     ap.add_argument('--geen-venster', action='store_true')
     a = ap.parse_args()
@@ -783,7 +785,11 @@ def main():
     read_seeds()
 
     if a.crawl is not None:
+        end = time.time() + a.minuten * 60 if a.minuten else None
         for i in range(a.crawl):
+            if end and time.time() > end:
+                print('Tijd om, ik stop.')
+                break
             try:
                 s = crawl_step()
             except RateLimited:

@@ -1,1 +1,48 @@
+name: Nieuwe releases zoeken
 
+# Elke 6 uur: nieuwe releases zoeken en telkens dieper graven.
+# De zoeker begint elke keer vanuit data.json (de vorige stand, met de wachtrij erin),
+# dus hij gaat verder waar hij de vorige keer stopte in plaats van opnieuw te beginnen.
+on:
+  schedule:
+    - cron: '17 */6 * * *'     # om 00:17, 06:17, 12:17 en 18:17 (UTC)
+  workflow_dispatch:            # ook met de hand te starten via "Run workflow"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zoeken
+  cancel-in-progress: false
+
+jobs:
+  zoeken:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Zoeken en dieper graven
+        env:
+          # Zet je contactadres als repository-variabele ONDERLAAG_UA
+          # (Settings > Secrets and variables > Actions > Variables), bv. "Onderlaag/0.2 (jouw@adres)"
+          ONDERLAAG_UA: ${{ vars.ONDERLAAG_UA || 'Onderlaag/0.2 (persoonlijk project)' }}
+          ONDERLAAG_DIG: '600'   # elke 10 minuten graven: hele labelcatalogi, MusicBrainz-medewerkers, netlabels
+        run: python3 onderlaag.py --crawl 5000 --minuten 50 --export data.json
+
+      - name: data.json bewaren
+        run: |
+          git config user.name "onderlaag-zoeker"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data.json
+          if git diff --cached --quiet; then
+            echo "Niets nieuws gevonden."
+          else
+            git commit -m "Nieuwe releases $(date -u +'%Y-%m-%d %H:%M')"
+            git pull --rebase origin "${GITHUB_REF_NAME}" || true
+            git push
+          fi
