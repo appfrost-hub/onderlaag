@@ -31,6 +31,7 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 - Ontdek: kaart met trippy WebGL-beeld boven de albumcover. Slider "cover ↔ trippy" (`VZ.amt`), 6 shader-scènes die in elkaar overlopen, slepen = verschuiven, knijpen/scrollen = zoomen, dubbeltik = reset. Beat: geluid van het tabblad via `getDisplayMedia` (alleen desktop, één keer vragen, weigering wordt onthouden), anders vaste maat 124 bpm. De Bandcamp-iframe geeft zelf geen audio vrij.
 - Swipe pas na ≥150 px (42% van de kaart). Like opent een venster: er wordt pas iets bewaard na een expliciete keuze, buiten tikken annuleert.
 - Klikbare titel (opent de pagina in de standaardbrowser via `/api/open`), artiest, label en tags. Tag aantikken opent een filtervenster (meerdere tags, "één van" of "alle").
+- Alleen club en trippy: `OFF_GENRE`/`OK_GENRE`/`CLUB` in onderlaag.py en `OFFG`/`OKG` in index.html (zelfde lijst, geen lookbehind voor oude Safari). De zoeker bewaart en volgt zulke releases niet en ruimt ze bij de start op (`purge_off_genre`); de app verbergt ze altijd.
 - Filters: prijs, genre, alleen elektronisch (regex `ELEC` op tags, uit te zetten in Bronnen), uitverkocht verborgen.
 - Variatie: `choose()` kiest eerst een label (gelijke kans per label, niet de laatste 20), daarna andere artiest en genres, kleine voorkeur voor `fans<20`.
 - Mand: opent Bandcamp-koopstappen (`?action=buy`) in de gewone browser. Er wordt nooit betaald in de app.

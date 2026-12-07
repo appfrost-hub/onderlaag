@@ -97,7 +97,7 @@ function save(){clearTimeout(saveT);saveT=setTimeout(()=>{
 const byKey=k=>R.find(r=>r.key===k);
 const lc=s=>String(s||'').toLowerCase();
 const artistsOf=r=>r.source==='archive'?r.artist.split(',').map(x=>x.trim()).filter(Boolean):[r.artist];
-const prep=r=>{r.tags=r.tags||[];if(!r.price_kind)r.price_kind='unknown';r._h=lc([r.title,r.artist,r.label,r.tags.join(' ')].join(' '));r._e=ELEC.test(lc(r.tags.join(' | ')));};
+const prep=r=>{r.tags=r.tags||[];if(!r.price_kind)r.price_kind='unknown';r._h=lc([r.title,r.artist,r.label,r.tags.join(' ')].join(' '));r._e=ELEC.test(lc(r.tags.join(' | ')));r._x=offGenre(r);};
 /* prijzen */
 const SYM={EUR:'€',USD:'$',GBP:'£'};
 const amt=(a,c)=>(SYM[c]||'')+String(+a).replace('.',',')+(SYM[c]||!c?'':' '+c);
@@ -282,8 +282,11 @@ document.addEventListener('pointerdown',startMic,{once:true});
 /* ontdekken: kiezen met variatie */
 const ELEC=/electr|idm|techno|house|break|jungle|drum.?(and|n|&).?bass|dnb|\bdub|downtempo|ambient|glitch|trip.?hop|synth|acid|\bbass|garage|footwork|trance|leftfield|minimal|rave|\bclub|dance|\bedm|darkwave|vaporwave|chiptune|\bebm|industrial|modular|sound design|abstract|lo-?fi beats|electronica|grime|dubstep|uk bass/;
 let ELONLY=localStorage.getItem('el')!=='0';
+// alleen club en trippy: zelfde lijst als OFF_GENRE/OK_GENRE in onderlaag.py
+const OFFG=/metal\b|metalcore|grindcore|\bgrind\b|cybergrind|digigrind|punk|\brock\b|deathrock|grunge|\bemo\b|screamo|post.?hardcore|hardcore punk|thrash|crust|sludge|stoner|^doom$|doom metal|\bfolk\b|americana|country|bluegrass|blues|gospel|christian|worship|\bsurf\b|\bska\b|singer.?songwriter|\bindie\b(?! dance)|indiepop|pop\b|\bpop|gaze\b|hip.?hop|\brap\b|^trap$|horrorcore|boom bap|^jazz$|free jazz|classical|orchestral|baroque|opera\b|a capella|chamber|^new wave$|\bglam\b|adult contemporary|neo soul|^reggae$|roots reggae/,OKG=/cyberpunk|dreampunk|solarpunk|steampunk|vaporpunk|planet rock|breakgaze|abstract hip.?hop|instrumental hip.?hop/g;
+const offGenre=r=>r.tags.some(t=>OFFG.test(lc(t).replace(OKG,'')));
 const elec=r=>r._e;
-const visible=r=>!sold(r)&&(!ELONLY||elec(r));
+const visible=r=>!sold(r)&&!r._x&&(!ELONLY||elec(r));
 function match(r){
   if(!filter)return true;const v=lc(filter.v);
   if(filter.k==='a')return artistsOf(r).some(x=>lc(x)===v);
