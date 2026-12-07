@@ -1,0 +1,41 @@
+# Onderlaag: overdracht voor Claude Code
+
+Antwoord de gebruiker in het Nederlands (Vlaanderen). Hij is geen programmeur: leg stappen simpel uit, op Windows.
+
+## Wat het is
+Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (electro, breaks, IDM, downtempo, trip-hop, dub techno, minimal, UK bass, club). Doel: kleine, obscure releases, veel variatie in labels en genres, gratis te draaien, altijd nieuwe en ook oude parels.
+
+## Bestanden
+- `onderlaag.py`: één Python-bestand zonder externe pakketten (alleen stdlib). Lokale server (127.0.0.1:8137+), SQLite in `data/`, crawler-thread, opent een venster in iPhone- of iPad-formaat (Chrome/Edge `--app`). Opties: `iphone|ipad`, `--port`, `--blijf`, `--crawl N`, `--export PATH`, `--geen-venster`.
+- `index.html`: de hele interface in één bestand (geen build). Twee modi: API-modus (met `onderlaag.py`) en statische modus (GitHub Pages, leest `data.json`, likes in localStorage).
+- `seeds.txt`: startpunten. Regels: Bandcamp-URL, `label: Naam` of `artist: Naam` (via MusicBrainz), `@archive` (Internet Archive netlabels).
+- `data.json`: export van de database voor de statische versie. `sw.js`, `manifest.webmanifest`, iconen: PWA.
+- `.github/workflows/zoeken.yml`: nachtelijke taak `python onderlaag.py --crawl 150 --export data.json` en commit van `data.json`.
+- `start.bat`, `start.sh`, `LEESMIJ.md`: gebruik.
+- Tests staan niet in de repo. Ze gebruikten een nagemaakte `fetch` met synthetische Bandcamp-, MusicBrainz- en Internet Archive-antwoorden. Schrijf ze opnieuw als je ze nodig hebt (`tests/test_onderlaag.py`).
+
+## Hoe de zoeker werkt
+- Wachtrij (`queue`) met soorten `release`, `label`, `ia`, `mb`. Eén aanvraag per 1,5 s (`DELAY`). 429/503 geeft 10 minuten pauze.
+- Bandcamp wordt gelezen via publieke pagina's (meta-tags, ld+json, `bc-page-properties`, `?from=footer` links, `data-client-items`). Sleutels `a<id>` en `t<id>`. Supporters-aantal (`fans`) is een indicatie voor "klein".
+- Prijsherkenning (`parse_price`): `free`, `nyp`, `min`, `fixed`, `soldout`, `unknown`. Uitverkocht wordt alleen gezet als er geen digitale versie meer is (op Bandcamp slaat "Sold Out" vaak alleen op vinyl).
+- Breed zoeken: releases van nog onbekende labels krijgen voorrang (`added=2`), van elke release worden "ook leuk"-links gevolgd, labels leveren 12 releases per keer (400 bij het uurlijkse graven, `dig()`), labels worden elke 6 uur herzien, prijzen wekelijks.
+- Internet Archive (`do_ia`): zoek-API `advancedsearch.php`, collectie `netlabels`, nieuwe kolommen `source` en `embed`.
+- MusicBrainz (`do_mb`): taken `mb:<op>:<diepte>:<arg>` met ops `asearch`, `adetail`, `arels`, `ldetail`, `acollab`, `lsearch`. Opslag in tabel `artist_info`. Max diepte 2. MusicBrainz vraagt een eigen e-mailadres in de User-Agent (`ONDERLAAG_UA`).
+- API: GET `/api/ping|releases|state|stats|artist?name=`, POST (header `X-Onderlaag: 1`) `/api/state|seed|open|expand`.
+- ONGETEST tegen de live diensten: MusicBrainz- en Internet Archive-veldnamen komen uit documentatie en geheugen. Controleer ze als er niets binnenkomt (`last_error` in Bronnen).
+
+## Interface (index.html)
+- Tabs onderin: Ontdek, Bladeren, Bewaard, Mand, Bronnen.
+- Ontdek: kaart met trippy WebGL-beeld boven de albumcover. Slider "cover ↔ trippy" (`VZ.amt`), 6 shader-scènes die in elkaar overlopen, slepen = verschuiven, knijpen/scrollen = zoomen, dubbeltik = reset. Beat: geluid van het tabblad via `getDisplayMedia` (alleen desktop, één keer vragen, weigering wordt onthouden), anders vaste maat 124 bpm. De Bandcamp-iframe geeft zelf geen audio vrij.
+- Swipe pas na ≥150 px (42% van de kaart). Like opent een venster: er wordt pas iets bewaard na een expliciete keuze, buiten tikken annuleert.
+- Klikbare titel (opent de pagina in de standaardbrowser via `/api/open`), artiest, label en tags. Tag aantikken opent een filtervenster (meerdere tags, "één van" of "alle").
+- Filters: prijs, genre, alleen elektronisch (regex `ELEC` op tags, uit te zetten in Bronnen), uitverkocht verborgen.
+- Variatie: `choose()` kiest eerst een label (gelijke kans per label, niet de laatste 20), daarna andere artiest en genres, kleine voorkeur voor `fans<20`.
+- Mand: opent Bandcamp-koopstappen (`?action=buy`) in de gewone browser. Er wordt nooit betaald in de app.
+
+## Bekende beperkingen en ideeën
+- Op iPhone (Safari) geen tabbladgeluid, dus geen echte beat. Idee: Internet Archive-audio analyseren (CORS onbekend).
+- Statische versie heeft geen live zoeker, geen MusicBrainz-paneel en bewaart likes alleen lokaal.
+- Bandcamp kan GitHub-servers blokkeren. Dan lokaal `--crawl` draaien en `data.json` uploaden.
+- Curatie: eerste ronde staat in `seeds.txt`. Trip-hop en minimal house zijn nog dun.
+- Scrapen is een grijs gebied. Houd het bij persoonlijk gebruik, laag tempo en een duidelijke User-Agent.
