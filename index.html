@@ -460,9 +460,11 @@ const hasStream=r=>streamOk(r)&&!AU.fail[r.key];
 const fmtT=t=>!isFinite(t)?'0:00':Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 function auUnlock(){            // binnen een tik: iPhone laat daarna ook automatisch afspelen toe
   if(AU.unlocked)return;AU.unlocked=true;
-  try{const C=window.AudioContext||window.webkitAudioContext;AU.det=new C();if(AU.det.resume)AU.det.resume().catch(()=>{});
-    AU.det.onstatechange=()=>{const st=AU.det.state;if(st==='interrupted')AU.call=true;
-      else if(AU.call){AU.call=false;resumeSys(1200);if(st==='suspended'&&AU.det.resume)AU.det.resume().catch(()=>{});}};}catch(e){}
+  try{const C=window.AudioContext||window.webkitAudioContext;AU.det=new C();
+    // een onhoorbaar toontje houdt de context actief: alleen dan merkt de iPhone hem als 'onderbroken' tijdens een gesprek
+    const o=AU.det.createOscillator(),g=AU.det.createGain();g.gain.value=0.00001;o.frequency.value=20;o.connect(g);g.connect(AU.det.destination);o.start();
+    if(AU.det.resume)AU.det.resume().catch(()=>{});
+    AU.det.onstatechange=detCheck;setInterval(detCheck,1500);}catch(e){}
   // Geen WebAudio meer: muziek die via WebAudio loopt, valt op veel gsm's stil zodra het scherm vergrendelt of je
   // de app verlaat. We spelen gewoon af; het beeld volgt het tempo dat de zoeker gemeten heeft (bpm/beat0).
   const b=AU.b;if(!b.src||b.src===location.href)b.src=SILENT;b.muted=true;   // reserve-speler alvast vrijgeven, zonder geluid
@@ -515,7 +517,13 @@ function autoNext(listened){const prev=AU.r;if(prev&&listened)heardAdd(prev.key)
 // geen muziek door) die tijdens een gesprek 'interrupted' wordt, of aan het terugkeren naar de app.
 [AU.a,AU.b].forEach(el=>el.addEventListener('pause',()=>{if(el!==AU.el||el.ended||el.src===SILENT||!AU.want)return;
   if(performance.now()-(AU.tp||0)<800)return;      // pauze door de app zelf (ander nummer laden)
-  AU.want=false;AU.sys=true;}));
+  AU.want=false;AU.sys=true;AU.sysT=performance.now();}));
+// gesprek bezig? Tijdens een gesprek staat de context op 'interrupted' (iPhone) of blijft zijn klok stilstaan.
+function detCheck(){const d=AU.det;if(!d)return;const st=d.state,t=d.currentTime,now=performance.now();
+  const frozen=AU.dt!=null&&t===AU.dt&&now-AU.dn>1200&&st!=='running';AU.dt=t;AU.dn=now;
+  if(st==='interrupted'||(AU.sys&&frozen)){AU.call=true;return;}
+  if(st==='suspended'&&d.resume)d.resume().catch(()=>{});
+  if(AU.call&&st==='running'){AU.call=false;resumeSys(1000);}}
 function resumeSys(ms){setTimeout(()=>{if(AU.sys&&!AU.call&&AU.el&&AU.el.paused){AU.sys=false;AU.want=true;AU.el.play().catch(()=>{});}},ms);}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&AU.sys)resumeSys(700);});
 // bediening op het vergrendelscherm en in het meldingencentrum
