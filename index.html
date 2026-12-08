@@ -86,6 +86,10 @@ main:has(#card) .card iframe{flex:none}main:has(#card) .btns{margin-top:0}
 .box b:first-child{font-family:var(--disp);font-weight:900;font-size:1.15rem;letter-spacing:-.03em}
 .ai{display:flex;flex-direction:column;gap:6px;font-size:.82rem;color:var(--muted)}.ai div{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .form{display:flex;gap:8px}.grp{margin:4px 0 -6px;font-family:var(--mono);font-size:.68rem;font-weight:700;text-transform:uppercase}
+/* knoppen op het beeld */
+.vbtn{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;z-index:2;pointer-events:none}
+.vbtn button{pointer-events:auto;background:var(--bg);border:2px solid var(--ink);padding:5px 8px;font-family:var(--mono);font-size:.62rem;font-weight:700;text-transform:uppercase;white-space:nowrap}
+.vbtn button:active{background:var(--acc)}
 /* eigen speler */
 #plbox{flex:none}
 .pl{display:flex;gap:10px;align-items:center;padding:8px 12px 6px;border-top:2px solid var(--ink)}
@@ -185,7 +189,7 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-uniform vec2 R;uniform float T,B,E,MIX,ZM,SW;uniform vec4 S,FX;uniform vec2 SC,OFF;
+uniform vec2 R;uniform float T,B,E,MIX,ZM,SW,ROT;uniform vec4 S,FX,LY;uniform vec3 TP;uniform vec2 SC,OFF;
 float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+17.;a*=.5;}return s;}
@@ -283,6 +287,8 @@ vec3 sc(int k,vec2 p){if(k==0)return s0(p);if(k==1)return s1(p);if(k==2)return s
  if(k==6)return s6(p);if(k==7)return s7(p);if(k==8)return s8(p);if(k==9)return s9(p);if(k==10)return s10(p);if(k==11)return s11(p);if(k==12)return s12(p);if(k==13)return s13(p);if(k==14)return s14(p);return s15(p);}
 vec3 hue(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
 void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;
+ if(TP.z>.001){vec2 d=uv-TP.xy;float k=TP.z*2.4*exp(-dot(d,d)*9.);uv=TP.xy+rot(k)*d;}   // draaikolk onder je vinger
+ uv=rot(ROT)*uv;                                           // draaien met twee vingers
  if(FX.w>0.)uv=floor(uv*FX.w)/FX.w;                       // pixels
  if(FX.x>.5&&FX.x<1.5)uv.x=abs(uv.x);                      // spiegelen
  else if(FX.x>1.5&&FX.x<2.5)uv=abs(uv);                    // vier kanten
@@ -292,11 +298,16 @@ void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;
  p/=1.+.06*B;
  vec3 a=sc(int(SC.x+.5),p),b=sc(int(SC.y+.5),p);
  float n=fbm(p*2.5+T*.1);float m=smoothstep(n-.15,n+.15,MIX*1.3-.15);
- vec3 c=mix(a,b,m)+hl;c*=.6+.7*E+.25*B;
+ vec3 c=mix(a,b,m)+hl;
+ if(LY.y>.5){vec3 o=sc(int(LY.x+.5),rot(-T*.04+1.3)*p*1.35+vec2(.21,-.17));   // tweede laag eroverheen
+  vec3 bl=LY.y<1.5?1.-(1.-c)*(1.-o):LY.y<2.5?abs(c-o):LY.y<3.5?c*o*1.8:c+o*o*.9;
+  c=mix(c,bl,LY.z);}
+ c*=.6+.7*E+.25*B;
  if(FX.y!=0.)c=hue(c,T*FX.y+B*.6*sign(FX.y));               // kleuren draaien mee
  if(FX.z>0.)c=floor(c*FX.z+.5)/FX.z;                         // posterkleuren
  gl_FragColor=vec4(c,1.);}`;
-const VZ={amt:+(localStorage.getItem('va')||80),paused:false,mic:false,bpm:+(localStorage.getItem('bpm')||124),an:null,ctx:null,stream:null,buf:null,E:.6,B:0,lowAvg:0,lastBeat:0,inst:null,taps:[]};
+const LAYERS=['Laag: uit','Laag: licht','Laag: verschil','Laag: donker','Laag: gloed'];
+const VZ={layer:+(localStorage.getItem('ly')||0),lock:localStorage.getItem('lk')==='1',amt:+(localStorage.getItem('va')||80),paused:false,mic:false,bpm:+(localStorage.getItem('bpm')||124),an:null,ctx:null,stream:null,buf:null,E:.6,B:0,lowAvg:0,lastBeat:0,inst:null,taps:[]};
 function startViz(cv,key){
   const rc=cv.getBoundingClientRect();if(rc.width>0&&rc.height>0){cv.width=360;cv.height=Math.max(60,Math.round(360*rc.height/rc.width));}
   const gl=cv.getContext('webgl');
@@ -311,7 +322,7 @@ function startViz(cv,key){
   const U=n=>gl.getUniformLocation(pr,n);
   gl.uniform2f(U('R'),cv.width,cv.height);
   gl.uniform4f(U('S'),.6+hv(key,1)*.8,.6+hv(key,2)*.8,hv(key,3),hv(key,4));
-  const NS=16;const inst={sa:Math.floor(hv(key,6)*NS),fx:[0,0,0,0],sb:0,mix:0,sT:0,t:hv(key,5)*100,ox:0,oy:0,zm:1,sw:0,drag:false,until:0,run:false,last:0};
+  const NS=16;const S0=[.6+hv(key,1)*.8,.6+hv(key,2)*.8,hv(key,3),hv(key,4)];const inst={S:S0.slice(),rot:0,tp:[0,0,0],tpT:0,ly:0,sa:Math.floor(hv(key,6)*NS),fx:[0,0,0,0],sb:0,mix:0,sT:0,t:hv(key,5)*100,ox:0,oy:0,zm:1,sw:0,drag:false,until:0,run:false,last:0};
   inst.sb=(inst.sa+1+Math.floor(hv(key,7)*(NS-1)))%NS;
   // effecten bovenop de scène: spiegelen/caleidoscoop, kleuren draaien, posterkleuren, pixels; wisselen bij elke overgang
   const pickFx=r=>{const m=r()<.45?0:Math.floor(r()*3)+1;return [m,r()<.5?0:(r()-.5)*1.2,r()<.8?0:3+Math.floor(r()*4),r()<.88?0:40+Math.floor(r()*60)];};
@@ -336,11 +347,15 @@ function startViz(cv,key){
     }
     if(!VZ.paused){inst.t+=dt*speed*.9;inst.sT+=dt*speed;}
     const L=12,H=8;                          // 8 s vast, 4 s zachte overgang naar het volgende beeld
-    if(inst.sT>L){inst.sT=0;inst.sa=inst.sb;inst.sb=(inst.sb+1+Math.floor(Math.random()*(NS-1)))%NS;inst.fx=pickFx(Math.random);}
+    if(inst.sT>L&&!VZ.lock){inst.sT=0;inst.sa=inst.sb;inst.sb=(inst.sb+1+Math.floor(Math.random()*(NS-1)))%NS;inst.fx=pickFx(Math.random);}
     if(!inst.force)inst.mix=inst.sT<H?0:(inst.sT-H)/(L-H);
     gl.uniform1f(U('T'),inst.t);gl.uniform1f(U('B'),VZ.paused?0:VZ.B);gl.uniform1f(U('E'),VZ.paused?.6:VZ.E);
+    if(VZ.lock&&inst.sT>H)inst.sT=H;                       // vast: blijft op deze scène
+    inst.tp[2]+=(inst.tpT-inst.tp[2])*Math.min(1,dt*(inst.tpT>inst.tp[2]?6:1.5));   // draaikolk komt en ebt weg
+    gl.uniform4f(U('S'),inst.S[0],inst.S[1],inst.S[2],inst.S[3]);gl.uniform1f(U('ROT'),inst.rot);gl.uniform3f(U('TP'),inst.tp[0],inst.tp[1],inst.tp[2]);
+    gl.uniform4f(U('LY'),inst.ly,VZ.layer,VZ.layer?.75:0,0);
     gl.uniform1f(U('MIX'),inst.mix);gl.uniform2f(U('SC'),inst.sa,inst.sb);gl.uniform4f(U('FX'),inst.fx[0],inst.fx[1],inst.fx[2],inst.fx[3]);
-    inst.sw*=Math.exp(-dt*2.5);if(!inst.drag){const k=Math.exp(-dt*.12);inst.ox*=k;inst.oy*=k;inst.zm=1+(inst.zm-1)*k;}   // blijft staan waar je het liet, driftt heel langzaam terug
+    inst.sw*=Math.exp(-dt*2.5);if(!inst.drag&&!VZ.lock){const k=Math.exp(-dt*.12);inst.ox*=k;inst.oy*=k;inst.zm=1+(inst.zm-1)*k;}   // blijft staan waar je het liet, driftt heel langzaam terug
     gl.uniform2f(U('OFF'),inst.ox,inst.oy);gl.uniform1f(U('ZM'),inst.zm);gl.uniform1f(U('SW'),inst.sw);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   };
@@ -354,16 +369,37 @@ function startViz(cv,key){
   const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   inst.kick=()=>{if(!inst.run){inst.run=true;inst.last=performance.now();requestAnimationFrame(loop);}};
   // bewegen zoals in Fraktal: sleep om te verschuiven, knijp of scrol om in te zoomen
-  const ptr=new Map();let pd=0;
-  const hgt=()=>cv.getBoundingClientRect().height||270;
-  cv.addEventListener('pointerdown',e=>{ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});cv.setPointerCapture(e.pointerId);inst.drag=true;pd=0;inst.until=performance.now()+3000;inst.kick();});
-  cv.addEventListener('pointermove',e=>{const o=ptr.get(e.pointerId);if(!o)return;const dx=e.clientX-o.x,dy=e.clientY-o.y;o.x=e.clientX;o.y=e.clientY;
-    if(ptr.size===1){inst.ox-=dx/hgt()/inst.zm;inst.oy+=dy/hgt()/inst.zm;inst.sw=Math.min(3,inst.sw+Math.hypot(dx,dy)*.02);}
-    else if(ptr.size===2){const [a,b]=[...ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pd)inst.zm=Math.max(.5,Math.min(8,inst.zm*d/pd));pd=d;}
+  // besturen zoals in Fraksl: één vinger vervormt (links-rechts = vorm, op-neer = kleur) en maakt een draaikolk,
+  // twee vingers verschuiven, zoomen en draaien. Dubbeltik zet alles terug.
+  const ptr=new Map();let pd=0,pa=null,pc=null;
+  const box=()=>cv.getBoundingClientRect();
+  const toUv=(x,y)=>{const r=box();return [(x-r.left-r.width/2)/r.height,(r.top+r.height/2-y)/r.height];};
+  const two=()=>{const [a,b]=[...ptr.values()];return {d:Math.hypot(a.x-b.x,a.y-b.y),a:Math.atan2(b.y-a.y,b.x-a.x),c:[(a.x+b.x)/2,(a.y+b.y)/2]};};
+  cv.addEventListener('pointerdown',e=>{ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});try{cv.setPointerCapture(e.pointerId);}catch(_){}inst.drag=true;pd=0;pa=null;pc=null;
+    if(ptr.size===1){inst.tp[0]=toUv(e.clientX,e.clientY)[0];inst.tp[1]=toUv(e.clientX,e.clientY)[1];inst.tpT=1;}else inst.tpT=0;
     inst.until=performance.now()+3000;inst.kick();});
-  const up=e=>{ptr.delete(e.pointerId);pd=0;if(!ptr.size)inst.drag=false;};
+  cv.addEventListener('pointermove',e=>{const o=ptr.get(e.pointerId);if(!o)return;const dx=e.clientX-o.x,dy=e.clientY-o.y;o.x=e.clientX;o.y=e.clientY;const r=box();
+    if(ptr.size===1){
+      inst.S[3]=Math.min(.999,Math.max(0,inst.S[3]+dx/r.width*.8));     // vorm: armen, symmetrie, dichtheid
+      inst.S[2]+=dy/r.height*.6;                                         // kleur
+      inst.S[0]=Math.min(1.6,Math.max(.4,inst.S[0]+dx/r.width*.3));
+      const u=toUv(e.clientX,e.clientY);inst.tp[0]=u[0];inst.tp[1]=u[1];inst.tpT=Math.min(2,.8+Math.hypot(dx,dy)*.05);
+    }else if(ptr.size===2){const t=two();
+      if(pd)inst.zm=Math.max(.4,Math.min(10,inst.zm*t.d/pd));
+      if(pa!==null){let da=t.a-pa;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;inst.rot-=da;}
+      if(pc){inst.ox-=(t.c[0]-pc[0])/r.height/inst.zm;inst.oy+=(t.c[1]-pc[1])/r.height/inst.zm;}
+      pd=t.d;pa=t.a;pc=t.c;}
+    inst.until=performance.now()+3000;inst.kick();});
+  const up=e=>{ptr.delete(e.pointerId);pd=0;pa=null;pc=null;if(!ptr.size){inst.drag=false;inst.tpT=0;}};
   cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-  cv.addEventListener('dblclick',()=>{inst.ox=inst.oy=0;inst.zm=1;inst.kick();});
+  inst.reset=()=>{inst.ox=inst.oy=0;inst.zm=1;inst.rot=0;inst.S=S0.slice();inst.kick();};
+  cv.addEventListener('dblclick',inst.reset);
+  // dubbeltik = twee korte tikken met één vinger, zonder slepen (twee vingers loslaten telt niet)
+  let lastTap=0,g={n:0,t:0,x:0,y:0,moved:false};
+  cv.addEventListener('pointerdown',e=>{if(ptr.size===1)g={n:1,t:performance.now(),x:e.clientX,y:e.clientY,moved:false};else g.n=ptr.size;});
+  cv.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-g.x,e.clientY-g.y)>12)g.moved=true;});
+  cv.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'||g.n!==1||g.moved||performance.now()-g.t>250){if(g.n!==1)lastTap=0;return;}
+    const n=performance.now();if(n-lastTap<320){inst.reset();lastTap=0;}else lastTap=n;});
   cv.addEventListener('wheel',e=>{e.preventDefault();inst.zm=Math.max(.5,Math.min(8,inst.zm*Math.exp(-e.deltaY*.0015)));inst.until=performance.now()+3000;inst.kick();},{passive:false});
   VZ.inst=inst;
   if(VZ.amt>0||true){inst.until=performance.now()+300;inst.kick();}
@@ -374,7 +410,11 @@ function vizControls(){      // knoppen onder het beeld
   const op=()=>{const c=$('viz');if(c)c.style.opacity=VZ.amt/100;};op();
   const set=v=>{VZ.amt=v;$('vA').value=v;localStorage.setItem('va',VZ.amt);op();if(vz)vz.kick();};
   $('vA').oninput=e=>set(+e.target.value);
-  $('v0').onclick=()=>set(VZ.amt>0?0:50);$('v1').onclick=()=>set(VZ.amt<100?100:50);
+  $('v0').onclick=()=>set(VZ.amt>0?0:50);
+  const pickLayer=()=>{if(vz){let k;do{k=Math.floor(Math.random()*16);}while(k===vz.sa||k===vz.sb);vz.ly=k;}};pickLayer();
+  $('vS').onclick=()=>{if(!vz)return;vz.sa=vz.sb;vz.sb=(vz.sb+1+Math.floor(Math.random()*15))%16;vz.sT=0;vz.mix=0;vz.fx=[Math.random()<.5?0:1+Math.floor(Math.random()*3),0,0,0];pickLayer();if(VZ.amt<30)set(80);vz.kick();};
+  $('vL').onclick=()=>{VZ.layer=(VZ.layer+1)%LAYERS.length;localStorage.setItem('ly',VZ.layer);$('vL').textContent=LAYERS[VZ.layer];pickLayer();if(VZ.amt<30)set(80);if(vz)vz.kick();};
+  $('vV').onclick=()=>{VZ.lock=!VZ.lock;localStorage.setItem('lk',VZ.lock?'1':'0');$('vV').textContent=VZ.lock?'Vast':'Auto';if(vz)vz.kick();};$('v1').onclick=()=>set(VZ.amt<100?100:50);
 }
 /* eigen speler: de app speelt de mp3 zelf af. Als de server het toelaat (CORS) luistert het beeld mee naar de
    echte beat (WebAudio). Mag dat niet, dan speelt hij gewoon af en is de beat nagebootst. Lukt afspelen helemaal
@@ -533,10 +573,11 @@ function discover(v){
     $('rs').onclick=()=>{if(!filter){ST.seen=[];SEEN.clear();save();}filter=null;showSeen=false;next(false);};
     if(ai)loadInfo(filter.v,0);return;}
   const links=artistsOf(cur).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ');
-  v.innerHTML=`${bar}${ai}<div class="card" id="card"><div class="vwrap" id="vw" style="${coverCss(cur)}"><img src="${esc(cur.cover)}" alt="Albumcover" onerror="this.remove()"><canvas id="viz" width="360" height="270" role="img" aria-label="Visuele animatie, sleep om te bewegen en knijp om te zoomen"></canvas></div>
+  v.innerHTML=`${bar}${ai}<div class="card" id="card"><div class="vwrap" id="vw" style="${coverCss(cur)}"><img src="${esc(cur.cover)}" alt="Albumcover" onerror="this.remove()"><canvas id="viz" width="360" height="270" role="img" aria-label="Visuele animatie: sleep met één vinger om te vervormen, twee vingers om te verschuiven, zoomen en draaien"></canvas>
+  <div class="vbtn"><button id="vS" aria-label="Volgende scène">Scène ▸</button><button id="vL" aria-label="Tweede laag">${LAYERS[VZ.layer]}</button><button id="vV" aria-label="Automatisch wisselen of vast">${VZ.lock?'Vast':'Auto'}</button></div></div>
   <div class="vctl"><div class="vs"><button class="lnk" id="v0">cover</button><input type="range" id="vA" min="0" max="100" value="${VZ.amt}" aria-label="Hoeveel trippy"><button class="lnk" id="v1">trippy</button></div></div>
   <div class="stamp l" id="stL">LIKE</div><div class="stamp s" id="stS">SKIP</div>
-  <div class="info"><h2><a class="lnk" href="${esc(cur.url)}" data-open="${esc(cur.url)}" title="Open de pagina op ${srcName(cur)}">${esc(cur.title)}</a></h2>
+  <div class="info"><h2>${esc(cur.title)}</h2>
   <p>${links}${cur.label?` · <button class="lnk" data-l="${esc(cur.label)}">${esc(cur.label)}</button>`:''}</p>
   <div class="tags">${badge(cur)}${isNew(cur)?'<span class="new">nieuw</span>':''}${SRC[cur.source]?`<span>${SRC[cur.source]}${cur.source==='mixcloud'?' · mix':''}</span>`:''}${cur.tags.slice(0,4).map(t=>`<button class="tg" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
   <div id="plbox"></div></div>
