@@ -293,15 +293,15 @@ void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;
  else if(FX.x>2.5){float a=atan(uv.y,uv.x),l=length(uv);a=abs(mod(a,1.0472)-.5236);uv=l*vec2(cos(a),sin(a));}   // caleidoscoop
  vec2 p=uv/ZM+OFF;float hl=0.;
  p+=SW*.05*vec2(sin(p.y*7.+T*3.),cos(p.x*7.+T*3.));
- p/=1.+.06*B;
+ p/=1.+.03*B;
  vec3 a=sc(int(SC.x+.5),p),b=sc(int(SC.y+.5),p);
  float n=fbm(p*2.5+T*.1);float m=smoothstep(n-.15,n+.15,MIX*1.3-.15);
  vec3 c=mix(a,b,m)+hl;
  if(LY.y>.5){vec3 o=sc(int(LY.x+.5),rot(-T*.04+1.3)*p*1.35+vec2(.21,-.17));   // tweede laag eroverheen
   vec3 bl=LY.y<1.5?1.-(1.-c)*(1.-o):LY.y<2.5?abs(c-o):LY.y<3.5?c*o*1.8:c+o*o*.9;
   c=mix(c,bl,LY.z);}
- c*=.6+.7*E+.25*B;
- if(FX.y!=0.)c=hue(c,T*FX.y+B*.6*sign(FX.y));               // kleuren draaien mee
+ c*=.6+.7*E+.15*B;
+ if(FX.y!=0.)c=hue(c,T*FX.y+B*.25*sign(FX.y));               // kleuren draaien mee
  if(FX.z>0.)c=floor(c*FX.z+.5)/FX.z;                         // posterkleuren
  gl_FragColor=vec4(c,1.);}`;
 const LAYERS=['Laag: uit','Laag: licht','Laag: verschil','Laag: donker','Laag: gloed'];
@@ -337,25 +337,26 @@ function startViz(cv,key){
       VZ.an=AU.an;VZ.buf=AU.buf;VZ.an.getByteFrequencyData(VZ.buf);let lo=0,all=0;for(let i=0;i<VZ.buf.length;i++){all+=VZ.buf[i];if(i>=1&&i<=6)lo+=VZ.buf[i];}
       lo/=6*255;all/=VZ.buf.length*255;
       VZ.pk=Math.max(all,(VZ.pk||.05)*Math.exp(-dt*.15));       // zelfregelend: stille en luide nummers bewegen even sterk
-      VZ.E+=(Math.min(1,all/(VZ.pk+.01)*.9)-VZ.E)*.15;
+      VZ.E+=(Math.min(1,all/(VZ.pk+.01)*.9)-VZ.E)*.06;
       if(lo>VZ.lowAvg*1.3+.05&&now-VZ.lastBeat>220&&all>.01){VZ.B=1;VZ.lastBeat=now;}
       VZ.lowAvg+=(lo-VZ.lowAvg)*.05;VZ.B*=Math.exp(-dt*7);
       speed=VZ.E<.05?.03:.25+VZ.E*2.2;      // stilte = (bijna) stilstand
     }else if(AU.el&&!AU.el.paused&&AU.el.currentTime>0){   // speelt, maar zonder meeluisteren: tempo en eerste tel van de zoeker
       const r=AU.r||{},bpm=r.bpm>0?r.bpm:VZ.bpm,t=AU.el.currentTime-(r.bpm>0?r.beat0||0:0);
       const beats=t*bpm/60,ph=((beats%1)+1)%1,bar=Math.floor(beats/4);
-      VZ.B=Math.exp(-ph*5)*(Math.floor(beats)%4===0?1:.8);
+      VZ.B=Math.pow(.5+.5*Math.cos(ph*6.2832),3);      // zachte golf op elke tel in plaats van een harde klap
       VZ.E+=((r.bpm>0?.62+.18*Math.sin(bar*1.7):.6)-VZ.E)*.05;speed=1;
     }else if(AU.el&&AU.key===key){           // eigen speler gestopt of nog niet gestart: (bijna) stil
       VZ.B*=Math.exp(-dt*4);VZ.E+=(.35-VZ.E)*.05;speed=.06;
     }else{                                   // speler van het platform zelf: we horen niets, dus rustig zonder beat
       VZ.B*=Math.exp(-dt*4);VZ.E+=(.55-VZ.E)*.05;speed=.35;
     }
+    VZ.Bs=VZ.Bs||0;VZ.Bs+=(VZ.B-VZ.Bs)*(1-Math.exp(-dt*(VZ.B>VZ.Bs?7:3)));   // afgevlakt: ademt mee, botst niet
     if(!VZ.paused){inst.t+=dt*speed*.9;inst.sT+=dt*speed;}
     const L=12,H=8;                          // 8 s vast, 4 s zachte overgang naar het volgende beeld
     if(inst.sT>L&&!VZ.lock){inst.sT=0;inst.sa=inst.sb;inst.sb=(inst.sb+1+Math.floor(Math.random()*(NS-1)))%NS;inst.fx=pickFx(Math.random);pickLy(Math.random);}
     if(!inst.force)inst.mix=inst.sT<H?0:(inst.sT-H)/(L-H);
-    gl.uniform1f(U('T'),inst.t);gl.uniform1f(U('B'),VZ.paused?0:VZ.B);gl.uniform1f(U('E'),VZ.paused?.6:VZ.E);
+    gl.uniform1f(U('T'),inst.t);gl.uniform1f(U('B'),VZ.paused?0:VZ.Bs*.55);gl.uniform1f(U('E'),VZ.paused?.6:VZ.E);
     if(VZ.lock&&inst.sT>H)inst.sT=H;                       // vast: blijft op deze scène
     inst.tp[2]+=(inst.tpT-inst.tp[2])*Math.min(1,dt*(inst.tpT>inst.tp[2]?6:1.5));   // draaikolk komt en ebt weg
     gl.uniform4f(U('S'),inst.S[0],inst.S[1],inst.S[2],inst.S[3]);gl.uniform1f(U('ROT'),inst.rot);gl.uniform3f(U('TP'),inst.tp[0],inst.tp[1],inst.tp[2]);
