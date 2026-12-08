@@ -15,6 +15,7 @@ import argparse
 import email.utils
 import html
 import json
+import math
 import os
 import random
 import re
@@ -40,7 +41,7 @@ UA = os.environ.get('ONDERLAAG_UA', 'Onderlaag/0.2 (persoonlijk testproject)')
 DELAY = float(os.environ.get('ONDERLAAG_DELAY', 1.5))  # seconden tussen twee aanvragen
 LABEL_RECHECK = 6 * 3600   # label-pagina's opnieuw bekijken na 12 uur (daar komen nieuwe releases)
 FOLLOW_MAX_FANS = 60        # alleen "ook leuk"-links volgen vanaf kleine releases
-MAX_RELEASES = 12000
+MAX_RELEASES = 60000
 PRICE_RECHECK = 7 * 86400   # prijzen (gratis-acties!) elke week opnieuw controleren
 IA_ROWS = 100               # resultaten per Internet Archive-pagina
 IA_MAX_PAGES = 200
@@ -62,6 +63,20 @@ CLUB = re.compile(r"electr|idm|techno|house|break|jungle|drum.?(and|n|&).?bass|d
                   r"juke|ghettotech|jackin|funk|disco|beats|experimental|noise|drone|psych")
 
 
+# Echte dans- en clubmuziek. Een release met tags maar zonder een van deze genres (alleen ambient, drone,
+# experimenteel, filmmuziek, wind en ruis...) wordt niet bewaard. Zelfde lijst als DANCE in index.html.
+DANCE = re.compile(r"techno|house|break|jungle|drum.?(and|n|&).?bass|dnb|garage|bass\b|bassline|dubstep|footwork|juke|"
+                   r"\belectro\b|electro.?funk|acid|rave|club|dance|disco|funk|trance|\bidm\b|trip.?hop|downtempo|"
+                   r"\bminimal\b|grime|ghetto|jersey|ballroom|gqom|amapiano|baile|kuduro|breakcore|gabber|hardstyle|"
+                   r"hardcore techno|uk hardcore|happy hardcore|\bedm\b|\bbeats\b|groove|\bebm\b|italo|leftfield|bounce|"
+                   r"tribal|afro|kwaito|uk funky|2.?step|halftime|neurofunk|liquid|boogie|broken beat|electroclash|"
+                   r"new beat|balearic|lo.?fi house|wonky|glitch hop|\bdub\b|riddim|jackin|ghettotech|slap")
+
+
+def dance(tags):
+    return any(DANCE.search(str(t).lower()) for t in tags)
+
+
 def off_genre(tags):
     return any(OFF_GENRE.search(OK_GENRE.sub('', str(t).lower())) for t in tags)
 
@@ -69,14 +84,46 @@ def off_genre(tags):
 def not_club(r):
     """Bandcamp-release die niet bij club of trippy hoort: een uitgesloten genre, of tags zonder enig elektronisch genre."""
     tags = r.get('tags') or []
-    return off_genre(tags) or (bool(tags) and not any(CLUB.search(str(t).lower()) for t in tags))
+    return off_genre(tags) or (bool(tags) and not dance(tags))
+
+
+def mark_bad(label_url, n=1):
+    """Een label waarvan al minstens twee releases geen dansmuziek bleken: de rest ervan (nog zonder tags) weg,
+    en niets meer van dat label in de wachtrij."""
+    if not label_url:
+        return
+    run('INSERT INTO bad_labels(label_url, n) VALUES(?, ?) ON CONFLICT(label_url) DO UPDATE SET n=n+?', (label_url, n, n))
+    if q('SELECT n FROM bad_labels WHERE label_url=? AND n>=2', (label_url,)) and \
+            not q("SELECT 1 FROM releases WHERE label_url=? AND tags NOT IN ('', '[]') LIMIT 1", (label_url,)):
+        run("DELETE FROM releases WHERE label_url=? AND tags IN ('', '[]')", (label_url,))
+        run("DELETE FROM queue WHERE status='pending' AND (url=? OR url LIKE ?)", (label_url, label_url + '/%'))
+
+
+def is_bad(url):
+    host = urlparse(url).netloc
+    return bool(host) and bool(q('SELECT 1 FROM bad_labels WHERE label_url=? AND n>=2', (f'https://{host}',)))
 
 
 def purge_off_genre():
-    n = 0
-    for x in q('SELECT key, tags FROM releases'):
-        if off_genre(json.loads(x['tags'] or '[]')):
+    """Ruimt op wat niet (meer) bij club/dans hoort: verkeerde genres, en releases zonder tags van labels
+    die alleen niet-dansmuziek blijken te maken. Releases zonder tags van andere labels blijven: de zoeker
+    bekijkt ze later volledig en ruimt ze dan op als het geen dansmuziek is."""
+    n, bad = 0, {}
+    for x in q("SELECT key, tags, label_url, COALESCE(source,'bandcamp') source FROM releases"):
+        tags = json.loads(x['tags'] or '[]')
+        if x['source'] in ('audius', 'mixcloud'):
+            if off_genre(tags):
+                n += run('DELETE FROM releases WHERE key=?', (x['key'],))
+            continue
+        if off_genre(tags) or (tags and not dance(tags)):
             n += run('DELETE FROM releases WHERE key=?', (x['key'],))
+            bad[x['label_url']] = bad.get(x['label_url'], 0) + 1
+    for lab, k in bad.items():
+        mark_bad(lab, 0)
+        run('UPDATE bad_labels SET n=MAX(n, ?) WHERE label_url=?', (k, lab))
+        mark_bad(lab, 0)
+    run("UPDATE releases SET stream=? || '/v1/tracks/' || substr(key, 2) || '/stream?app_name=onderlaag' "
+        "WHERE source='audius' AND stream=''", (kv_get('audius_host', '') or AUDIUS_FALLBACK,))
     return n
 
 
@@ -127,6 +174,7 @@ def init_db():
       url TEXT PRIMARY KEY, kind TEXT, status TEXT DEFAULT 'pending', via TEXT,
       added INTEGER, tries INTEGER DEFAULT 0, last INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+    CREATE TABLE IF NOT EXISTS bad_labels(label_url TEXT PRIMARY KEY, n INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS artist_info(
       k TEXT PRIMARY KEY, name TEXT, mbid TEXT DEFAULT '', labels TEXT DEFAULT '[]', collabs TEXT DEFAULT '[]',
       links TEXT DEFAULT '[]', updated INTEGER DEFAULT 0);
@@ -135,7 +183,8 @@ def init_db():
     for col, ddl in [('price_kind', "TEXT DEFAULT 'unknown'"), ('price', 'REAL DEFAULT 0'),
                      ('currency', "TEXT DEFAULT ''"), ('priced', 'INTEGER DEFAULT 0'),
                      ('source', "TEXT DEFAULT 'bandcamp'"), ('embed', "TEXT DEFAULT ''"),
-                     ('stream', "TEXT DEFAULT ''"), ('stream_t', 'INTEGER DEFAULT 0')]:
+                     ('stream', "TEXT DEFAULT ''"), ('stream_t', 'INTEGER DEFAULT 0'),
+                     ('bpm', 'REAL DEFAULT 0'), ('beat0', 'REAL DEFAULT 0')]:
         if col not in have:
             c.execute(f'ALTER TABLE releases ADD COLUMN {col} {ddl}')
     c.commit()
@@ -161,6 +210,121 @@ def fetch(url):
         if e.code in (429, 503):
             raise RateLimited(str(e.code))
         raise
+
+
+def fetch_bytes(url, limit=1_500_000):
+    """Het begin van een mp3 (ongeveer anderhalve minuut), om de beat uit te halen."""
+    req = Request(url, headers={'User-Agent': UA, 'Range': f'bytes=0-{limit - 1}'})
+    try:
+        with urlopen(req, timeout=30) as r:
+            return r.read(limit)
+    except HTTPError as e:
+        if e.code in (429, 503):
+            raise RateLimited(str(e.code))
+        raise
+
+
+# ---------------------------------------------------------------- beat uit de mp3
+# Bandcamp laat de browser niet meeluisteren (geen CORS). Daarom meet de zoeker zelf het tempo (BPM) en het
+# moment van de eerste tel. De app laat het beeld dan precies op de afspeeltijd van het nummer pulseren.
+L3_BR = {1: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+         2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]}
+SR = {3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000]}
+
+
+def mp3_loudness(b):
+    """Luidheid per stukje van 576 samples, rechtstreeks uit de mp3 (global_gain), zonder te decoderen."""
+    i = 0
+    if b[:3] == b'ID3' and len(b) > 10:
+        i = 10 + ((b[6] & 127) << 21 | (b[7] & 127) << 14 | (b[8] & 127) << 7 | (b[9] & 127))
+    out, sr, n = [], 0, len(b)
+    while i + 40 < n:
+        if b[i] != 0xFF or (b[i + 1] & 0xE0) != 0xE0:
+            i += 1
+            continue
+        h = b[i + 1]
+        ver, layer, crc = (h >> 3) & 3, (h >> 1) & 3, not (h & 1)
+        bri, sri, pad, mono = b[i + 2] >> 4, (b[i + 2] >> 2) & 3, (b[i + 2] >> 1) & 1, (b[i + 3] >> 6) == 3
+        if ver == 1 or layer != 1 or bri in (0, 15) or sri == 3:
+            i += 1
+            continue
+        m1 = ver == 3
+        rate = SR[ver][sri]
+        size = (144000 if m1 else 72000) * L3_BR[1 if m1 else 2][bri] // rate + pad
+        if size < 24 or i + size > n:
+            break
+        if i + size + 1 < n and (b[i + size] != 0xFF or (b[i + size + 1] & 0xE0) != 0xE0):
+            i += 1                      # geen echte frame (volgende sluit niet aan)
+            continue
+        sr = rate
+        bits = int.from_bytes(b[i + 4 + 2 * crc:i + 4 + 2 * crc + 32].ljust(32, b'\0'), 'big')
+        nch = 1 if mono else 2
+        start = (9 + (5 if mono else 3) + 4 * nch) if m1 else (8 + (1 if mono else 2))
+        blk = 59 if m1 else 63
+        for g in range(2 if m1 else 1):
+            tot = 0
+            for c in range(nch):
+                pos = start + (g * nch + c) * blk + 21
+                tot += (bits >> (256 - pos - 8)) & 255
+            out.append(tot / nch)
+        i += size
+    return out, (576 / sr if sr else 0)
+
+
+def beat_grid(b, lo=75, hi=185):
+    """(bpm, eerste tel in seconden) uit de begin van een mp3, of (0, 0) als er geen duidelijke beat is."""
+    g, dt = mp3_loudness(b)
+    if dt == 0 or len(g) < 600:
+        return 0.0, 0.0
+    on = [0.0] + [max(0.0, g[k] - g[k - 1]) for k in range(1, len(g))]
+    w = 24                                  # lokaal gemiddelde eraf: alleen echte stoten blijven over
+    acc, mean = 0.0, []
+    for k in range(len(on)):
+        acc += on[k] - (on[k - w] if k >= w else 0)
+        mean.append(acc / min(k + 1, w))
+    o = [max(0.0, on[k] - mean[k]) for k in range(len(on))]
+    n = len(o)
+    best, bl = -1, 0
+    lags = range(int(60 / hi / dt), int(60 / lo / dt) + 2)
+    sc = {}
+    for L in lags:
+        sc[L] = sum(o[k] * o[k + L] for k in range(n - L)) / (n - L)
+    med = sorted(sc.values())[len(sc) // 2] or 1e-9
+    if max(sc.values()) / med < 1.35:          # geen herhaling: wind, drones, losse geluiden
+        return 0.0, 0.0
+    for L in lags:
+        bpm = 60 / (L * dt)
+        h = sum(o[k] * o[k + 2 * L] for k in range(0, n - 2 * L, 2)) * 2 / (n - 2 * L)
+        s = (sc[L] + 0.5 * h) * math.exp(-0.5 * (math.log2(bpm / 124) / 1.0) ** 2)
+        if s > best:
+            best, bl = s, L
+    if best <= 0:
+        return 0.0, 0.0
+    tot = sum(o) or 1
+    bp, bph, bs = bl, 0.0, -1
+    steps = int(3 / 0.02)
+    for st in range(steps + 1):
+        P = bl - 1.5 + st * 0.02
+        if P < 4:
+            continue
+        nb = int((n - 1) / P)
+        for ph in range(int(P) + 1):
+            s = 0.0
+            for k in range(nb):
+                j = int(ph + k * P + .5)
+                if j < n:
+                    s += o[j]
+            if s > bs:
+                bs, bp, bph = s, P, ph
+    nb = int((n - 1) / bp)
+    if bs / tot < 1.6 / bp * 1.0 or nb < 8:     # niet duidelijk beter dan toeval: geen vaste beat
+        return 0.0, 0.0
+    bpm = 60 / (bp * dt)
+    while bpm >= 170:                       # dubbel zo snel of half zo snel valt allebei op de tel
+        bpm /= 2
+    while bpm < 85:
+        bpm *= 2
+    return round(bpm, 3), round(max(0.0, bph * dt - 0.025), 3)
 
 
 def norm(u):
@@ -386,7 +550,7 @@ def parse_label(t, base):
 def enqueue(url, kind=None, via='', prio=False):
     """Zet een link in de wachtrij. Met prio=True komt hij vooraan (gebruikt rond gratis muziek)."""
     n = norm(url)
-    if not n:
+    if not n or is_bad(n[1]):
         return 0
     added = 1 if prio else int(time.time())
     if not prio and n[0] == 'label':
@@ -412,13 +576,15 @@ def save_light(it, tags):
 
 
 def save_release(r, added=None):
-    run('''INSERT OR REPLACE INTO releases(key,id,kind,url,title,artist,label,label_url,cover,tags,date,fans,price_kind,price,currency,priced,source,embed,stream,stream_t,added)
-           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, COALESCE(?, (SELECT added FROM releases WHERE key=?), ?))''',
+    run('''INSERT OR REPLACE INTO releases(key,id,kind,url,title,artist,label,label_url,cover,tags,date,fans,price_kind,price,currency,priced,source,embed,stream,stream_t,bpm,beat0,added)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,
+                  COALESCE(?, (SELECT bpm FROM releases WHERE key=?), 0), COALESCE(?, (SELECT beat0 FROM releases WHERE key=?), 0),
+                  COALESCE(?, (SELECT added FROM releases WHERE key=?), ?))''',
         (r['key'], r['id'], r['kind'], r['url'], r['title'], r['artist'], r['label'], r['label_url'],
          r['cover'], json.dumps(r['tags']), r['date'], r['fans'], r.get('price_kind', 'unknown'),
          r.get('price', 0) or 0, r.get('currency', ''), r.get('priced', 0) or 0,
          r.get('source', 'bandcamp'), r.get('embed', ''), r.get('stream', '') or '', r.get('stream_t', 0) or 0,
-         added, r['key'], int(time.time())))
+         r.get('bpm'), r['key'], r.get('beat0'), r['key'], added, r['key'], int(time.time())))
 
 
 # ---------------------------------------------------------------- andere bronnen: taken in de wachtrij
@@ -679,7 +845,64 @@ def dig(now):
 
 # Om de beurt: zo raken MusicBrainz, Audius, Mixcloud en nieuwe labels nooit achteraan
 # een wachtrij van duizenden releases (elke soort krijgt vast een deel van de aanvragen).
-TURNS = [('label',), ('release',), ('mb', 'au', 'mx', 'ia'), ('release',), ('label',), ('release',), ('mb', 'au', 'mx', 'ia'), ('release',)]
+# 'st' = afspeellinks verversen en de beat meten (geen echte wachtrij, zie stream_task).
+TURNS = [('label',), ('st',), ('release',), ('mb', 'au', 'mx', 'ia'), ('st',), ('release',), ('label',), ('st',),
+         ('release',), ('mb', 'au', 'mx', 'ia'), ('st',), ('release',)]
+STREAM_FRESH = 18 * 3600   # Bandcamp-afspeellinks werken ongeveer een dag: na 18 uur vernieuwen
+
+
+def stream_task(now):
+    """Kiest een release waarvan de afspeellink ontbreekt of bijna verloopt, of waarvan de beat nog niet gemeten is.
+    Om de beurt: links die bijna verlopen (zo blijft een vaste groep nummers speelbaar) en nieuwe."""
+    rows = q("SELECT * FROM releases WHERE stream!='' AND bpm=0 AND (source='audius' OR stream_t>?) LIMIT 1",
+             (now - STREAM_FRESH,))
+    if rows:
+        return rows
+    step = int(kv_get('st_turn', '0'))
+    kv_set('st_turn', str(step + 1))
+    old = "SELECT * FROM releases WHERE source='bandcamp' AND stream!='' AND stream_t<? ORDER BY stream_t LIMIT 1"
+    new = "SELECT * FROM releases WHERE source='bandcamp' AND stream_t=0 AND tags NOT IN ('', '[]') ORDER BY RANDOM() LIMIT 1"
+    # releases zonder tags van een label waarvan we nog niet weten of het dansmuziek maakt: zo wordt dat duidelijk
+    unk = ("SELECT * FROM releases r WHERE source='bandcamp' AND stream_t=0 AND tags IN ('', '[]') AND NOT EXISTS "
+           "(SELECT 1 FROM releases g WHERE g.label_url=r.label_url AND g.tags NOT IN ('', '[]')) ORDER BY RANDOM() LIMIT 1")
+    order = [[old, new, unk], [new, unk, old], [unk, old, new]][step % 3]
+    order.append("SELECT * FROM releases WHERE source='bandcamp' AND stream_t=0 ORDER BY RANDOM() LIMIT 1")
+    for sql in order:
+        rows = q(sql, (now - STREAM_FRESH,)) if '?' in sql else q(sql)
+        if rows:
+            return rows
+    return []
+
+
+def do_stream(row, now):
+    """Afspeellink vernieuwen (volledige releasepagina) en, als dat nog niet gebeurde, de beat meten."""
+    r, fresh = dict(row), row['source'] == 'audius' or (row['stream'] and row['stream_t'] > now - STREAM_FRESH)
+    if not fresh:
+        p = parse_release(fetch(row['url']), row['url'])
+        if not p:
+            run('UPDATE releases SET stream_t=? WHERE key=?', (now, row['key']))
+            return f"geen speler gevonden: {row['url']}"
+        if not_club(p):
+            run('DELETE FROM releases WHERE key IN (?, ?)', (p['key'], row['key']))
+            mark_bad(p['label_url'] or row['label_url'])
+            return f"verwijderd (geen dansmuziek): {p['artist']} - {p['title']} {p['tags'][:3]}"
+        if p['key'] != row['key']:
+            run('DELETE FROM releases WHERE key=?', (row['key'],))
+        p['stream_t'] = now                   # ook zonder link: niet meteen opnieuw proberen
+        save_release(p)
+        r = dict(p, bpm=row['bpm'] if p['key'] == row['key'] else 0)
+    if r.get('stream') and not r.get('bpm'):
+        try:
+            bpm, b0 = beat_grid(fetch_bytes(r['stream']))
+        except RateLimited:
+            raise
+        except Exception as e:
+            bpm, b0 = 0, 0
+            kv_set('last_error', f"beat {r['url']}: {e}")
+        run('UPDATE releases SET bpm=?, beat0=? WHERE key=?', (bpm or -1, b0, r['key']))
+        return f"beat: {r.get('artist')} - {r.get('title')}: {round(bpm) if bpm else 'geen vaste beat'}"
+    return f"afspeellink vernieuwd: {r.get('artist')} - {r.get('title')}"
+
 
 
 def next_task():
@@ -687,6 +910,11 @@ def next_task():
     kv_set('turn', str(step + 1))
     for i in range(len(TURNS)):
         kinds = TURNS[(step + i) % len(TURNS)]
+        if kinds == ('st',):
+            rows = stream_task(int(time.time()))
+            if rows:
+                return [dict(rows[0], kind='st')]
+            continue
         rows = q(f"SELECT * FROM queue WHERE status='pending' AND kind IN ({','.join('?' * len(kinds))}) "
                  "ORDER BY tries, added LIMIT 1", kinds)
         if rows:
@@ -705,6 +933,17 @@ def crawl_step():
     if not rows:
         return recheck_one(now)
     row = rows[0]
+    if row['kind'] == 'st':
+        try:
+            msg = do_stream(row, now)
+            kv_set('last_crawl', str(now))
+            return msg
+        except RateLimited:
+            raise
+        except Exception as e:
+            run('UPDATE releases SET stream_t=? WHERE key=?', (now, row['key']))
+            kv_set('last_error', f"{row['url']}: {e}")
+            return f"fout bij afspeellink: {row['url']} ({e})"
     url = row['url']
     try:
         if row['kind'] == 'ia':
@@ -722,13 +961,15 @@ def crawl_step():
             r = parse_release(t, url)
             if r and not_club(r):
                 run('DELETE FROM releases WHERE key=?', (r['key'],))   # ook de lichte versie van de labelpagina weg
+                mark_bad(r['label_url'])
                 msg = f"overgeslagen (geen club/trippy): {r['artist']} - {r['title']} {r['tags'][:3]}"
             elif r:
                 save_release(r)
                 free = r['price_kind'] in ('free', 'nyp')     # waar gratis muziek is, zoeken we eerst verder
-                enqueue(r['label_url'], 'label', url, prio=free)
+                if dance(r['tags']):                          # alleen verder zoeken vanaf echte dansmuziek
+                    enqueue(r['label_url'], 'label', url, prio=free)
                 total = q('SELECT COUNT(*) n FROM releases')[0]['n']
-                if total < MAX_RELEASES:
+                if total < MAX_RELEASES and dance(r['tags']):
                     for u in r['related'][:6]:
                         enqueue(u, 'release', url, prio=free)
                 msg = f"release: {r['artist']} - {r['title']}"
@@ -740,7 +981,8 @@ def crawl_step():
             if not src:
                 src = q("SELECT tags FROM releases WHERE label_url=? AND tags!='[]' LIMIT 1", (url,))
             tags = json.loads(src[0]['tags'])[:5] if src else []
-            light = sum(save_light(it, tags) for it in label_items(t, url))
+            # releases van de labelpagina meteen bewaren, maar alleen als we weten dat het label dansmuziek maakt
+            light = sum(save_light(it, tags) for it in label_items(t, url)) if dance(tags) else 0
             busy = q("SELECT COUNT(*) n FROM queue WHERE status='pending'")[0]['n']
             new = sum(enqueue(u, 'release', url) for u in found[:(400 if row['via'] == 'dig' else 60 if busy < 30 else 12)])
             msg = f'label {urlparse(url).netloc}: {light} releases bewaard, {new} in de wachtrij'
@@ -835,7 +1077,8 @@ def export_json(path):
     # ook de foutieve links bewaren, anders worden dode pagina's bij elke GitHub-run opnieuw geprobeerd
     queue = q("SELECT url,kind,status,via,added,tries,last FROM queue")
     Path(path).write_text(json.dumps({'generated': int(time.time()), 'releases': releases_list(), 'queue': queue,
-                                      'artists': q('SELECT * FROM artist_info'), 'rates': rates()},
+                                      'artists': q('SELECT * FROM artist_info'), 'rates': rates(),
+                                      'bad_labels': q('SELECT * FROM bad_labels')},
                                      ensure_ascii=False), encoding='utf-8')
 
 
@@ -847,6 +1090,8 @@ def import_json(path):
     for a in j.get('artists', []):
         run('INSERT OR REPLACE INTO artist_info(k,name,mbid,labels,collabs,links,updated) VALUES(?,?,?,?,?,?,?)',
             (a['k'], a['name'], a.get('mbid', ''), a.get('labels', '[]'), a.get('collabs', '[]'), a.get('links', '[]'), a.get('updated', 0)))
+    for x in j.get('bad_labels', []):
+        run('INSERT OR REPLACE INTO bad_labels(label_url, n) VALUES(?, ?)', (x['label_url'], x['n']))
     for x in j.get('queue', []):
         run('INSERT OR IGNORE INTO queue(url,kind,status,via,added,tries,last) VALUES(?,?,?,?,?,?,?)',
             (x['url'], x['kind'], x.get('status', 'pending'), x.get('via', ''), x.get('added', 0), x.get('tries', 0), x.get('last', 0)))

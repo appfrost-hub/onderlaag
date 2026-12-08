@@ -21,6 +21,7 @@ header{display:flex;justify-content:space-between;align-items:baseline;border-bo
 h1{margin:0;font-family:var(--disp);font-weight:900;font-size:1.55rem;letter-spacing:-.055em;text-transform:uppercase}
 .count,.mono{font-family:var(--mono);font-size:.68rem;letter-spacing:.04em;text-transform:uppercase}
 .count{background:var(--acc);padding:2px 6px;font-weight:700}
+.np{flex:1 1 auto;min-width:0;margin:0 8px;align-self:center;background:var(--ink);color:var(--acc);border:0;border-radius:0;padding:4px 8px;font-family:var(--mono);font-size:.62rem;font-weight:700;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 #view{display:flex;flex-direction:column;gap:14px;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}#view::-webkit-scrollbar{display:none}#view>*{flex:none}
@@ -87,9 +88,6 @@ main:has(#card) .card iframe{flex:none}main:has(#card) .btns{margin-top:0}
 .ai{display:flex;flex-direction:column;gap:6px;font-size:.82rem;color:var(--muted)}.ai div{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .form{display:flex;gap:8px}.grp{margin:4px 0 -6px;font-family:var(--mono);font-size:.68rem;font-weight:700;text-transform:uppercase}
 /* knoppen op het beeld */
-.vbtn{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;z-index:2;pointer-events:none}
-.vbtn button{pointer-events:auto;background:var(--bg);border:2px solid var(--ink);padding:5px 8px;font-family:var(--mono);font-size:.62rem;font-weight:700;text-transform:uppercase;white-space:nowrap}
-.vbtn button:active{background:var(--acc)}
 /* eigen speler */
 #plbox{flex:none}
 .pl{display:flex;gap:10px;align-items:center;padding:8px 12px 6px;border-top:2px solid var(--ink)}
@@ -116,7 +114,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;background:var(--acc)
 .trow.sum{background:var(--acc)}.trow.sum b{font-size:1.25rem;letter-spacing:-.03em}
 .fine{display:block;padding:8px 10px;border-top:2px solid var(--ink);font-size:.72rem;color:var(--muted);line-height:1.45}
 </style></head><body><main>
-<header><h1>Onderlaag</h1><span class="count" id="cnt"></span></header>
+<header><h1>Onderlaag</h1><button class="np" id="np" hidden aria-label="Muziek pauzeren"></button><span class="count" id="cnt"></span></header>
 <div id="view"></div>
 </main>
 <nav class="tabs" aria-label="Hoofdmenu"><div>
@@ -139,7 +137,7 @@ function save(){clearTimeout(saveT);saveT=setTimeout(()=>{
 const byKey=k=>R.find(r=>r.key===k);
 const lc=s=>String(s||'').toLowerCase();
 const artistsOf=r=>r.source==='archive'?r.artist.split(',').map(x=>x.trim()).filter(Boolean):[r.artist];
-const prep=r=>{r.tags=r.tags||[];if(!r.price_kind)r.price_kind='unknown';r._h=lc([r.title,r.artist,r.label,r.tags.join(' ')].join(' '));r._e=ELEC.test(lc(r.tags.join(' | ')));r._x=offGenre(r);};
+const prep=r=>{r.tags=r.tags||[];if(!r.price_kind)r.price_kind='unknown';r._h=lc([r.title,r.artist,r.label,r.tags.join(' ')].join(' '));r._e=ELEC.test(lc(r.tags.join(' | ')));r._x=offGenre(r);r._d=r.tags.some(t=>DANCE.test(lc(t)));};
 /* prijzen */
 /* valuta: alles omrekenen naar de munt die je kiest (Bronnen of Mand). Koersen van de ECB via data.json of de zoeker;
    lukt dat niet, dan deze ingebouwde benadering (1 EUR = x). */
@@ -307,7 +305,7 @@ void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;
  if(FX.z>0.)c=floor(c*FX.z+.5)/FX.z;                         // posterkleuren
  gl_FragColor=vec4(c,1.);}`;
 const LAYERS=['Laag: uit','Laag: licht','Laag: verschil','Laag: donker','Laag: gloed'];
-const VZ={layer:+(localStorage.getItem('ly')||0),lock:localStorage.getItem('lk')==='1',amt:+(localStorage.getItem('va')||80),paused:false,mic:false,bpm:+(localStorage.getItem('bpm')||124),an:null,ctx:null,stream:null,buf:null,E:.6,B:0,lowAvg:0,lastBeat:0,inst:null,taps:[]};
+const VZ={layer:0,lock:false,amt:+(localStorage.getItem('va')||80),paused:false,mic:false,bpm:+(localStorage.getItem('bpm')||124),an:null,ctx:null,stream:null,buf:null,E:.6,B:0,lowAvg:0,lastBeat:0,inst:null,taps:[]};
 function startViz(cv,key){
   const rc=cv.getBoundingClientRect();if(rc.width>0&&rc.height>0){cv.width=360;cv.height=Math.max(60,Math.round(360*rc.height/rc.width));}
   const gl=cv.getContext('webgl');
@@ -328,6 +326,9 @@ function startViz(cv,key){
   const pickFx=r=>{const m=r()<.45?0:Math.floor(r()*3)+1;return [m,r()<.5?0:(r()-.5)*1.2,r()<.8?0:3+Math.floor(r()*4),r()<.88?0:40+Math.floor(r()*60)];};
   let seed=hv(key,8)*1e4;const rnd=()=>{seed=(seed*9301+49297)%233280;return seed/233280;};
   inst.fx=pickFx(rnd);
+  // tweede laag eroverheen: kiest de app zelf, bij elke overgang opnieuw (soms geen)
+  const pickLy=r=>{VZ.layer=r()<.35?0:1+Math.floor(r()*(LAYERS.length-1));let k;do{k=Math.floor(r()*NS);}while(k===inst.sa||k===inst.sb);inst.ly=k;};
+  pickLy(rnd);
   const draw=now=>{
     const dt=Math.min(.05,(now-inst.last)/1000||0.016);inst.last=now;
     let speed=1;
@@ -340,14 +341,19 @@ function startViz(cv,key){
       if(lo>VZ.lowAvg*1.3+.05&&now-VZ.lastBeat>220&&all>.01){VZ.B=1;VZ.lastBeat=now;}
       VZ.lowAvg+=(lo-VZ.lowAvg)*.05;VZ.B*=Math.exp(-dt*7);
       speed=VZ.E<.05?.03:.25+VZ.E*2.2;      // stilte = (bijna) stilstand
-    }else if(AU.el&&AU.el.paused&&AU.key===key){   // eigen speler op pauze: rustig
-      VZ.B*=Math.exp(-dt*4);VZ.E+=(.45-VZ.E)*.05;speed=.35;
-    }else{                                   // vaste maat (BPM)
-      const ph=(now/1000*VZ.bpm/60)%1;VZ.B=Math.exp(-ph*4.5);VZ.E=.65;speed=1;
+    }else if(AU.el&&!AU.el.paused&&AU.el.currentTime>0){   // speelt, maar zonder meeluisteren: tempo en eerste tel van de zoeker
+      const r=AU.r||{},bpm=r.bpm>0?r.bpm:VZ.bpm,t=AU.el.currentTime-(r.bpm>0?r.beat0||0:0);
+      const beats=t*bpm/60,ph=((beats%1)+1)%1,bar=Math.floor(beats/4);
+      VZ.B=Math.exp(-ph*5)*(Math.floor(beats)%4===0?1:.8);
+      VZ.E+=((r.bpm>0?.62+.18*Math.sin(bar*1.7):.6)-VZ.E)*.05;speed=1;
+    }else if(AU.el&&AU.key===key){           // eigen speler gestopt of nog niet gestart: (bijna) stil
+      VZ.B*=Math.exp(-dt*4);VZ.E+=(.35-VZ.E)*.05;speed=.06;
+    }else{                                   // speler van het platform zelf: we horen niets, dus rustig zonder beat
+      VZ.B*=Math.exp(-dt*4);VZ.E+=(.55-VZ.E)*.05;speed=.35;
     }
     if(!VZ.paused){inst.t+=dt*speed*.9;inst.sT+=dt*speed;}
     const L=12,H=8;                          // 8 s vast, 4 s zachte overgang naar het volgende beeld
-    if(inst.sT>L&&!VZ.lock){inst.sT=0;inst.sa=inst.sb;inst.sb=(inst.sb+1+Math.floor(Math.random()*(NS-1)))%NS;inst.fx=pickFx(Math.random);}
+    if(inst.sT>L&&!VZ.lock){inst.sT=0;inst.sa=inst.sb;inst.sb=(inst.sb+1+Math.floor(Math.random()*(NS-1)))%NS;inst.fx=pickFx(Math.random);pickLy(Math.random);}
     if(!inst.force)inst.mix=inst.sT<H?0:(inst.sT-H)/(L-H);
     gl.uniform1f(U('T'),inst.t);gl.uniform1f(U('B'),VZ.paused?0:VZ.B);gl.uniform1f(U('E'),VZ.paused?.6:VZ.E);
     if(VZ.lock&&inst.sT>H)inst.sT=H;                       // vast: blijft op deze scène
@@ -411,18 +417,19 @@ function vizControls(){      // knoppen onder het beeld
   const set=v=>{VZ.amt=v;$('vA').value=v;localStorage.setItem('va',VZ.amt);op();if(vz)vz.kick();};
   $('vA').oninput=e=>set(+e.target.value);
   $('v0').onclick=()=>set(VZ.amt>0?0:50);
-  const pickLayer=()=>{if(vz){let k;do{k=Math.floor(Math.random()*16);}while(k===vz.sa||k===vz.sb);vz.ly=k;}};pickLayer();
-  $('vS').onclick=()=>{if(!vz)return;vz.sa=vz.sb;vz.sb=(vz.sb+1+Math.floor(Math.random()*15))%16;vz.sT=0;vz.mix=0;vz.fx=[Math.random()<.5?0:1+Math.floor(Math.random()*3),0,0,0];pickLayer();if(VZ.amt<30)set(80);vz.kick();};
-  $('vL').onclick=()=>{VZ.layer=(VZ.layer+1)%LAYERS.length;localStorage.setItem('ly',VZ.layer);$('vL').textContent=LAYERS[VZ.layer];pickLayer();if(VZ.amt<30)set(80);if(vz)vz.kick();};
-  $('vV').onclick=()=>{VZ.lock=!VZ.lock;localStorage.setItem('lk',VZ.lock?'1':'0');$('vV').textContent=VZ.lock?'Vast':'Auto';if(vz)vz.kick();};$('v1').onclick=()=>set(VZ.amt<100?100:50);
+  $('v1').onclick=()=>set(VZ.amt<100?100:50);
 }
 /* eigen speler: de app speelt de mp3 zelf af. Als de server het toelaat (CORS) luistert het beeld mee naar de
    echte beat (WebAudio). Mag dat niet, dan speelt hij gewoon af en is de beat nagebootst. Lukt afspelen helemaal
    niet (link verlopen), dan valt hij terug op de speler van Bandcamp zelf. Nooit een toestemmingsvraag. */
 const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
-const AU={a:new Audio(),b:new Audio(),el:null,key:null,ctx:null,an:null,buf:null,real:false,want:false,unlocked:false,fail:{}};
+const AU={a:new Audio(),b:new Audio(),el:null,key:null,ctx:null,an:null,buf:null,real:false,want:true,unlocked:false,fail:{},nocors:{}};
 AU.a.crossOrigin='anonymous';AU.a.preload='auto';AU.b.preload='auto';
-const hasStream=r=>r&&r.stream&&!AU.fail[r.key]&&r.source!=='mixcloud';
+// werkt de afspeellink nog? Bandcamp zet de vervaldatum in de link (token=<tijd>_...), anders: een dag na ophalen
+const streamOk=r=>{if(!r||!r.stream||r.source==='mixcloud')return false;if(r.source==='audius')return true;
+  const m=/[?&]token=(\d{9,})_/.exec(r.stream)||/[?&]ts=(\d{9,})/.exec(r.stream);
+  const exp=m?+m[1]:(r.stream_t||0)+20*3600;return exp*1000>Date.now()+90000;};
+const hasStream=r=>streamOk(r)&&!AU.fail[r.key];
 const fmtT=t=>!isFinite(t)?'0:00':Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 function auUnlock(){            // binnen een tik: iPhone laat daarna ook automatisch afspelen toe
   if(AU.unlocked)return;AU.unlocked=true;
@@ -435,11 +442,12 @@ function auUnlock(){            // binnen een tik: iPhone laat daarna ook automa
 function auLoad(r){               // laadt het nummer van deze kaart (eerst met echte beat, anders zonder)
   if(AU.key===r.key)return;
   [AU.a,AU.b].forEach(el=>{el.pause();});
-  AU.key=r.key;AU.real=false;
+  AU.key=r.key;AU.r=r;AU.real=false;
   const tryPlain=()=>{if(AU.key!==r.key)return;AU.el=AU.b;AU.real=false;AU.b.src=r.stream;AU.b.load();
     AU.b.onerror=()=>{if(AU.key!==r.key)return;AU.fail[r.key]=1;AU.key=null;AU.el=null;if(cur&&cur.key===r.key&&tab==='d')playerArea();};
     if(AU.want)AU.b.play().catch(()=>{});auUi();};
-  if(AU.an){AU.el=AU.a;AU.a.onerror=()=>{if(AU.key===r.key&&AU.el===AU.a)tryPlain();};AU.a.src=r.stream;AU.a.load();AU.real=true;
+  const host=(r.stream.match(/^https?:\/\/([^/]+)/)||[])[1]||'';
+  if(AU.an&&!AU.nocors[host]){AU.el=AU.a;AU.a.onerror=()=>{if(AU.key===r.key&&AU.el===AU.a){AU.nocors[host]=1;tryPlain();}};AU.a.src=r.stream;AU.a.load();AU.real=true;
     if(AU.want)AU.a.play().catch(()=>{});}
   else tryPlain();
   auUi();
@@ -447,11 +455,20 @@ function auLoad(r){               // laadt het nummer van deze kaart (eerst met 
 function auToggle(){const first=!AU.unlocked;auUnlock();if(AU.ctx&&AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});
   if(first&&AU.an&&cur&&hasStream(cur)){AU.want=true;AU.key=null;auLoad(cur);return;}   // eerste tik: opnieuw laden mét echte beat
   if(!AU.el)return;if(AU.el.paused){AU.want=true;AU.el.play().catch(()=>{});}else{AU.want=false;AU.el.pause();}auUi();}
-function auUi(){const el=AU.el,pp=$('pp');if(!pp)return;
+// eerste tik ergens in de app: geluid vrijgeven en het nummer van de kaart meteen starten
+document.addEventListener('pointerdown',e=>{if(AU.unlocked)return;if(e.target.closest('#pp,#np'))return;
+  auUnlock();if(AU.ctx&&AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});
+  if(AU.want&&cur&&tab==='d'&&hasStream(cur)&&!cur._embed){AU.key=null;auLoad(cur);}},true);
+function auUi(){const el=AU.el,pp=$('pp');if(!pp)return npUi();
   const playing=el&&!el.paused;pp.textContent=playing?'❚❚':'▶';pp.setAttribute('aria-label',playing?'Pauze':'Afspelen');
   const d=el&&el.duration,t=el?el.currentTime:0;if($('ps')&&!AU.seeking)$('ps').value=d?Math.round(t/d*1000):0;
   if($('pt'))$('pt').textContent=fmtT(t)+(d?' / '+fmtT(d):'');
-  if($('pb'))$('pb').textContent=AU.real?'● echte beat':'○ beat nagebootst';}
+  if($('pb')){const r=AU.r||{};$('pb').textContent=AU.real?'● echte beat':r.bpm>0?'● '+Math.round(r.bpm)+' bpm':'○ beat nagebootst';}
+  npUi();}
+function npUi(){const np=$('np');if(!np)return;const el=AU.el,r=AU.r;   // speelt verder op andere tabbladen
+  const show=!!(el&&r&&(tab!=='d'||!cur||cur.key!==AU.key)&&(!el.paused||el.currentTime>0));
+  np.hidden=!show;if(!show)return;np.textContent=(el.paused?'▶ ':'❚❚ ')+r.title+' · '+r.artist;
+  np.setAttribute('aria-label',el.paused?'Muziek verder spelen':'Muziek pauzeren');}
 [AU.a,AU.b].forEach(el=>['play','pause','timeupdate','loadedmetadata','ended'].forEach(ev=>el.addEventListener(ev,()=>{if(el===AU.el)auUi();})));
 function playerArea(){           // eigen speler, of de speler van het platform zelf
   const box=$('plbox');if(!box||!cur)return;
@@ -475,8 +492,13 @@ let ELONLY=localStorage.getItem('el')!=='0';
 // alleen club en trippy: zelfde lijst als OFF_GENRE/OK_GENRE in onderlaag.py
 const OFFG=/metal\b|metalcore|grindcore|\bgrind\b|cybergrind|digigrind|punk|\brock\b|deathrock|grunge|\bemo\b|screamo|post.?hardcore|hardcore punk|thrash|crust|sludge|stoner|^doom$|doom metal|\bfolk\b|americana|country|bluegrass|blues|gospel|christian|worship|\bsurf\b|\bska\b|singer.?songwriter|\bindie\b(?! dance)|indiepop|pop\b|\bpop|gaze\b|hip.?hop|\brap\b|^trap$|horrorcore|boom bap|^jazz$|free jazz|classical|orchestral|baroque|opera\b|a capella|chamber|^new wave$|\bglam\b|adult contemporary|neo soul|^reggae$|roots reggae/,OKG=/cyberpunk|dreampunk|solarpunk|steampunk|vaporpunk|planet rock|breakgaze|abstract hip.?hop|instrumental hip.?hop/g;
 const offGenre=r=>r.tags.some(t=>OFFG.test(lc(t).replace(OKG,'')));
+// echte dans- en clubmuziek (zelfde lijst als DANCE in onderlaag.py): tags zonder een van deze = niet tonen
+const DANCE=/techno|house|break|jungle|drum.?(and|n|&).?bass|dnb|garage|bass\b|bassline|dubstep|footwork|juke|\belectro\b|electro.?funk|acid|rave|club|dance|disco|funk|trance|\bidm\b|trip.?hop|downtempo|\bminimal\b|grime|ghetto|jersey|ballroom|gqom|amapiano|baile|kuduro|breakcore|gabber|hardstyle|hardcore techno|uk hardcore|happy hardcore|\bedm\b|\bbeats\b|groove|\bebm\b|italo|leftfield|bounce|tribal|afro|kwaito|uk funky|2.?step|halftime|neurofunk|liquid|boogie|broken beat|electroclash|new beat|balearic|lo.?fi house|wonky|glitch hop|\bdub\b|riddim|jackin|ghettotech|slap/;
+let GOODL=null,GOODR=null;      // labels waarvan we zeker dansmuziek kennen; releases zonder tags tonen we alleen daarvan
+const goodLabels=()=>{if(GOODR!==R){GOODR=R;GOODL=new Set(R.filter(r=>r.tags.length&&r._d).map(r=>r.label_url));}return GOODL;};
+const notDance=r=>r.source!=='audius'&&r.source!=='mixcloud'&&(r.tags.length?!r._d:(r.source||'bandcamp')==='bandcamp'&&!goodLabels().has(r.label_url));
 const elec=r=>r._e;
-const visible=r=>!sold(r)&&!r._x&&(!ELONLY||elec(r));
+const visible=r=>!sold(r)&&!r._x&&!notDance(r)&&(!ELONLY||elec(r));
 function match(r){
   if(!filter)return true;const v=lc(filter.v);
   if(filter.k==='a')return artistsOf(r).some(x=>lc(x)===v);
@@ -488,6 +510,8 @@ const pool=()=>R.filter(r=>visible(r)&&(showSeen||!SEEN.has(r.key))&&priceOk(r)&
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 function choose(p){
   if(!p.length)return null;
+  // liefst een nummer dat meteen kan spelen (met werkende afspeellink): dan start de muziek vanzelf
+  const pl=p.filter(streamOk);if(pl.length&&Math.random()<.92)p=pl;
   // 1) kies eerst een label (elk label evenveel kans, ongeacht hoeveel releases het heeft), liefst eentje dat je net niet zag
   const g={};p.forEach(r=>(g[lc(r.label)]=g[lc(r.label)]||[]).push(r));
   const names=Object.keys(g),fresh=names.filter(n=>!RECENT.l.slice(-20).includes(n));
@@ -504,6 +528,7 @@ function remember(r){
 }
 function markSeen(k){if(!SEEN.has(k)){SEEN.add(k);ST.seen.push(k);save();}}
 function next(markCur){            // markCur: huidige kaart als "gezien" opslaan (skip of bewaard)
+  AU.want=true;                     // een nieuw nummer start altijd vanzelf
   if(cur&&markCur!==false)markSeen(cur.key);
   cur=choose(pool());if(cur)remember(cur);render();
 }
@@ -528,6 +553,7 @@ async function boot(){
   }catch(e){$('view').innerHTML='<div class="empty">Kon de gegevens niet laden.</div>';return;}
   R.forEach(prep);
   SEEN=new Set(ST.seen);cartCount();
+  $('np').onclick=()=>{const el=AU.el;if(!el)return;if(el.paused){AU.want=true;el.play().catch(()=>{});}else{AU.want=false;el.pause();}auUi();};
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   next(false);
 }
@@ -542,9 +568,9 @@ async function refresh(){try{STATS=await jget('api/stats');setRates(STATS.rates)
 
 /* navigatie */
 function go(t){tab=t;closeSheet();render();$('view').scrollTop=0;if(t==='b'&&MODE==='api')refresh();}
-function render(){if($('cnt'))$('cnt').textContent=R.length.toLocaleString('nl-BE')+' releases';
+function render(){if($('cnt'))$('cnt').textContent=R.filter(visible).length.toLocaleString('nl-BE')+' releases';
   [['D','d'],['G','g'],['S','s'],['M','m'],['B','b']].forEach(x=>$('t'+x[0]).setAttribute('aria-pressed',tab===x[1]));
-  cartCount();
+  cartCount();npUi();
   const v=$('view');
   if(tab==='g')return browse(v);
   if(tab==='s')return saved(v);
@@ -573,8 +599,7 @@ function discover(v){
     $('rs').onclick=()=>{if(!filter){ST.seen=[];SEEN.clear();save();}filter=null;showSeen=false;next(false);};
     if(ai)loadInfo(filter.v,0);return;}
   const links=artistsOf(cur).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ');
-  v.innerHTML=`${bar}${ai}<div class="card" id="card"><div class="vwrap" id="vw" style="${coverCss(cur)}"><img src="${esc(cur.cover)}" alt="Albumcover" onerror="this.remove()"><canvas id="viz" width="360" height="270" role="img" aria-label="Visuele animatie: sleep met één vinger om te vervormen, twee vingers om te verschuiven, zoomen en draaien"></canvas>
-  <div class="vbtn"><button id="vS" aria-label="Volgende scène">Scène ▸</button><button id="vL" aria-label="Tweede laag">${LAYERS[VZ.layer]}</button><button id="vV" aria-label="Automatisch wisselen of vast">${VZ.lock?'Vast':'Auto'}</button></div></div>
+  v.innerHTML=`${bar}${ai}<div class="card" id="card"><div class="vwrap" id="vw" style="${coverCss(cur)}"><img src="${esc(cur.cover)}" alt="Albumcover" onerror="this.remove()"><canvas id="viz" width="360" height="270" role="img" aria-label="Visuele animatie: sleep met één vinger om te vervormen, twee vingers om te verschuiven, zoomen en draaien"></canvas></div>
   <div class="vctl"><div class="vs"><button class="lnk" id="v0">cover</button><input type="range" id="vA" min="0" max="100" value="${VZ.amt}" aria-label="Hoeveel trippy"><button class="lnk" id="v1">trippy</button></div></div>
   <div class="stamp l" id="stL">LIKE</div><div class="stamp s" id="stS">SKIP</div>
   <div class="info"><h2>${esc(cur.title)}</h2>
