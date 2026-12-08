@@ -62,7 +62,7 @@ main:has(#card) #view{overflow:hidden;gap:10px}
 main:has(#card) .card{flex:1;min-height:0;display:flex;flex-direction:column}
 main:has(#card) .vwrap{aspect-ratio:auto;flex:1 1 0;min-height:0}
 /* de speler (afspelen en spoelen) mag nooit wegvallen: eerst krimpt het beeld, dan de tekst */
-main:has(#card) .info{padding:8px 12px;flex:0 1 auto;min-height:0;overflow:hidden}main:has(#card) .info h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}main:has(#card) .info p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}main:has(#card) .tags{flex-wrap:nowrap;overflow:hidden}main:has(#card) .tags>*{flex:none}main:has(#card) .info p{margin:4px 0 7px}
+main:has(#card) .info{padding:8px 12px;flex:0 1 auto;min-height:0;overflow:hidden}main:has(#card) .info h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}main:has(#card) .info p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}main:has(#card) .tags{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-right:24px;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}main:has(#card) .tags::-webkit-scrollbar{display:none}main:has(#card) .tags>*{flex:none}main:has(#card) .info p{margin:4px 0 7px}
 main:has(#card) .card iframe{flex:none}main:has(#card) .btns{margin-top:0}
 .note,.empty{color:var(--muted);text-align:center;font-size:.85rem}.empty{padding:40px 10px;line-height:1.6;font-family:var(--mono);font-size:.78rem;text-transform:uppercase}
 .row{display:flex;gap:10px;align-items:center;background:var(--bg);border:2px solid var(--ink);border-radius:0;padding:7px}
@@ -604,14 +604,14 @@ function discover(v){
   <div class="stamp l" id="stL">LIKE</div><div class="stamp s" id="stS">SKIP</div>
   <div class="info"><h2>${esc(cur.title)}</h2>
   <p>${links}${cur.label?` · <button class="lnk" data-l="${esc(cur.label)}">${esc(cur.label)}</button>`:''}</p>
-  <div class="tags">${badge(cur)}${isNew(cur)?'<span class="new">nieuw</span>':''}${SRC[cur.source]?`<span>${SRC[cur.source]}${cur.source==='mixcloud'?' · mix':''}</span>`:''}${cur.tags.slice(0,4).map(t=>`<button class="tg" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
+  <div class="tags">${badge(cur)}${isNew(cur)?'<span class="new">nieuw</span>':''}${SRC[cur.source]?`<span>${SRC[cur.source]}${cur.source==='mixcloud'?' · mix':''}</span>`:''}${cur.tags.slice(0,10).map(t=>`<button class="tg" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
   <div id="plbox"></div></div>
   <div class="btns"><button class="round s" id="bS" aria-label="Skip">✕ Skip</button><button class="round l" id="bL" aria-label="Bewaar">♥ Bewaar</button><button class="round c ${inCart(cur.key)?'on':''}" id="bC">${inCart(cur.key)?'✓ Mand':'+ Mand'}</button></div>`;
   wire();$('bS').onclick=()=>next();$('bL').onclick=()=>openSheet(cur);
   $('bC').onclick=()=>{toggleCart(cur.key);$('bC').textContent=inCart(cur.key)?'✓ Mand':'+ Mand';$('bC').classList.toggle('on',inCart(cur.key));};
   const c=$('card');let x0=null,dx=0;
   const thr=()=>Math.max(150,c.offsetWidth*.42);      // je moet een stuk verder swipen voordat het telt
-  c.onpointerdown=e=>{if(e.target.closest('iframe,a,button,input,.vwrap,.pl'))return;x0=e.clientX;c.setPointerCapture(e.pointerId);};
+  c.onpointerdown=e=>{if(e.target.closest('iframe,a,button,input,.vwrap,.pl,.tags'))return;x0=e.clientX;c.setPointerCapture(e.pointerId);};
   c.onpointermove=e=>{if(x0===null)return;dx=e.clientX-x0;c.style.transform=`translateX(${dx}px) rotate(${dx/25}deg)`;$('stL').style.opacity=Math.max(0,dx/thr());$('stS').style.opacity=Math.max(0,-dx/thr());};
   c.onpointerup=()=>{if(x0===null)return;x0=null;const d=dx,T=thr();dx=0;
     c.style.transform='';$('stL').style.opacity=0;$('stS').style.opacity=0;
