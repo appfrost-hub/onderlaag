@@ -505,10 +505,9 @@ function autoNext(listened){const prev=AU.r;if(prev&&listened)heardAdd(prev.key)
   if(AU.key)markSeen(AU.key);cur=x;remember(x);AU.want=true;
   if(tab==='d')render();else{auLoad(x);npUi();}}
 [AU.a,AU.b].forEach(el=>el.addEventListener('ended',()=>{if(el!==AU.el||el.src===SILENT)return;autoNext(true);}));
-// gestopt zonder dat jij op pauze drukte (scherm vergrendeld, app op de achtergrond): gewoon verder spelen
-[AU.a,AU.b].forEach(el=>el.addEventListener('pause',()=>{if(el!==AU.el||el.ended||el.src===SILENT||!AU.want)return;
-  setTimeout(()=>{if(AU.want&&el===AU.el&&el.paused&&!el.ended)el.play().catch(()=>{});},400);}));
-document.addEventListener('visibilitychange',()=>{const el=AU.el;if(el&&AU.want&&el.paused&&!el.ended&&el.currentTime>0)el.play().catch(()=>{});});
+// Gepauzeerd door de gsm zelf (telefoongesprek, Siri, wekker...): NIET vanzelf herstarten, anders speelt de
+// muziek door het gesprek heen. Verder spelen kan met ▶ in de app of op het vergrendelscherm.
+[AU.a,AU.b].forEach(el=>el.addEventListener('pause',()=>{if(el===AU.el&&!el.ended&&el.src!==SILENT)AU.want=false;}));
 // bediening op het vergrendelscherm en in het meldingencentrum
 function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
   try{navigator.mediaSession.metadata=new MediaMetadata({title:r.title||'',artist:r.artist||'',album:r.label||'Onderlaag',
