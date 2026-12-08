@@ -137,7 +137,7 @@ function save(){clearTimeout(saveT);saveT=setTimeout(()=>{
 const byKey=k=>R.find(r=>r.key===k);
 const lc=s=>String(s||'').toLowerCase();
 const artistsOf=r=>r.source==='archive'?r.artist.split(',').map(x=>x.trim()).filter(Boolean):[r.artist];
-const prep=r=>{r.tags=r.tags||[];if(!r.price_kind)r.price_kind='unknown';r._h=lc([r.title,r.artist,r.label,r.tags.join(' ')].join(' '));r._e=ELEC.test(lc(r.tags.join(' | ')));r._x=offGenre(r);r._d=r.tags.some(t=>DANCE.test(lc(t)));};
+const prep=r=>{r.tags=r.tags||[];if(!r.price_kind)r.price_kind='unknown';r._h=lc([r.title,r.artist,r.label,r.tags.join(' ')].join(' '));r._e=ELEC.test(lc(r.tags.join(' | ')));r._x=offGenre(r);r._d=r.tags.some(t=>DANCE.test(lc(t)));r._m=r.source==='mixcloud'||isMix(r);};
 /* prijzen */
 /* valuta: alles omrekenen naar de munt die je kiest (Bronnen of Mand). Koersen van de ECB via data.json of de zoeker;
    lukt dat niet, dan deze ingebouwde benadering (1 EUR = x). */
@@ -422,6 +422,8 @@ function vizControls(){      // knoppen onder het beeld
 /* eigen speler: de app speelt de mp3 zelf af. Als de server het toelaat (CORS) luistert het beeld mee naar de
    echte beat (WebAudio). Mag dat niet, dan speelt hij gewoon af en is de beat nagebootst. Lukt afspelen helemaal
    niet (link verlopen), dan valt hij terug op de speler van Bandcamp zelf. Nooit een toestemmingsvraag. */
+// iPhone/iPad: geluid via WebAudio valt stil zodra de gsm vergrendelt. Daar spelen we altijd gewoon af (beat via BPM).
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.userAgent.includes('Mac')&&'ontouchend' in document);
 const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
 const AU={a:new Audio(),b:new Audio(),el:null,key:null,ctx:null,an:null,buf:null,real:false,want:true,unlocked:false,fail:{},nocors:{}};
 AU.a.crossOrigin='anonymous';AU.a.preload='auto';AU.b.preload='auto';
@@ -433,7 +435,7 @@ const hasStream=r=>streamOk(r)&&!AU.fail[r.key];
 const fmtT=t=>!isFinite(t)?'0:00':Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 function auUnlock(){            // binnen een tik: iPhone laat daarna ook automatisch afspelen toe
   if(AU.unlocked)return;AU.unlocked=true;
-  try{AU.ctx=new (window.AudioContext||window.webkitAudioContext)();const src=AU.ctx.createMediaElementSource(AU.a);
+  if(!IOS)try{AU.ctx=new (window.AudioContext||window.webkitAudioContext)();const src=AU.ctx.createMediaElementSource(AU.a);
     AU.an=AU.ctx.createAnalyser();AU.an.fftSize=512;AU.an.smoothingTimeConstant=.5;src.connect(AU.an);AU.an.connect(AU.ctx.destination);
     AU.buf=new Uint8Array(AU.an.frequencyBinCount);}catch(e){AU.ctx=null;AU.an=null;}
   const b=AU.b;if(!b.src||b.src===location.href)b.src=SILENT;b.muted=true;   // reserve-speler alvast vrijgeven, zonder geluid
@@ -442,7 +444,7 @@ function auUnlock(){            // binnen een tik: iPhone laat daarna ook automa
 function auLoad(r){               // laadt het nummer van deze kaart (eerst met echte beat, anders zonder)
   if(AU.key===r.key)return;
   [AU.a,AU.b].forEach(el=>{el.pause();});
-  AU.key=r.key;AU.r=r;AU.real=false;
+  AU.key=r.key;AU.r=r;AU.real=false;mediaSession(r);
   const tryPlain=()=>{if(AU.key!==r.key)return;AU.el=AU.b;AU.real=false;AU.b.src=r.stream;AU.b.load();
     AU.b.onerror=()=>{if(AU.key!==r.key)return;AU.fail[r.key]=1;AU.key=null;AU.el=null;if(cur&&cur.key===r.key&&tab==='d')playerArea();};
     if(AU.want)AU.b.play().catch(()=>{});auUi();};
@@ -470,6 +472,18 @@ function npUi(){const np=$('np');if(!np)return;const el=AU.el,r=AU.r;   // speel
   np.hidden=!show;if(!show)return;np.textContent=(el.paused?'▶ ':'❚❚ ')+r.title+' · '+r.artist;
   np.setAttribute('aria-label',el.paused?'Muziek verder spelen':'Muziek pauzeren');}
 [AU.a,AU.b].forEach(el=>['play','pause','timeupdate','loadedmetadata','ended'].forEach(ev=>el.addEventListener(ev,()=>{if(el===AU.el)auUi();})));
+// nummer gedaan: meteen het volgende (ook met vergrendelde gsm), altijd eentje dat zelf kan spelen
+[AU.a,AU.b].forEach(el=>el.addEventListener('ended',()=>{if(el!==AU.el||el.src===SILENT)return;
+  if(tab==='d'&&cur&&cur.key===AU.key)next(true,true);
+  else{const r=choose(pool().filter(r=>hasStream(r)&&r.key!==AU.key),true);if(r){markSeen(AU.key);cur=r;remember(r);AU.want=true;auLoad(r);npUi();}}}));
+// bediening op het vergrendelscherm en in het meldingencentrum
+function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
+  try{navigator.mediaSession.metadata=new MediaMetadata({title:r.title||'',artist:r.artist||'',album:r.label||'Onderlaag',
+    artwork:r.cover?[{src:r.cover,sizes:'512x512'}]:[]});}catch(e){}
+  const ms=navigator.mediaSession,h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){}};
+  h('play',()=>{AU.want=true;if(AU.el)AU.el.play().catch(()=>{});});
+  h('pause',()=>{AU.want=false;if(AU.el)AU.el.pause();});
+  h('nexttrack',()=>{if(tab==='d')next(true,true);else{const x=choose(pool().filter(r=>hasStream(r)&&r.key!==AU.key),true);if(x){markSeen(AU.key);cur=x;remember(x);AU.want=true;auLoad(x);npUi();}}});}
 function playerArea(){           // eigen speler, of de speler van het platform zelf
   const box=$('plbox');if(!box||!cur)return;
   if(hasStream(cur)&&!cur._embed){
@@ -498,7 +512,13 @@ let GOODL=null,GOODR=null;      // labels waarvan we zeker dansmuziek kennen; re
 const goodLabels=()=>{if(GOODR!==R){GOODR=R;GOODL=new Set(R.filter(r=>r.tags.length&&r._d).map(r=>r.label_url));}return GOODL;};
 const notDance=r=>r.source!=='audius'&&r.source!=='mixcloud'&&(r.tags.length?!r._d:(r.source||'bandcamp')==='bandcamp'&&!goodLabels().has(r.label_url));
 const elec=r=>r._e;
-const visible=r=>!sold(r)&&!r._x&&!notDance(r)&&(!ELONLY||elec(r));
+// DJ-mixen, podcasts en sets: geen losse nummers (zelfde regels als is_mix in onderlaag.py)
+const MIXT=/\bdj[ -]?(mix|set)|\blive[ -]?set\b|\bmix[ -]?tape\b|\bpodcast|\bradio ?show|\bepisode\b|\bguest ?mix|\bmixed by\b|\bb2b\b|boiler room|\bsession\b|\bcontinuous mix/;
+const MIXOK=new Set(['original','extended','club','radio','dub','vip','instrumental','edit','vocal','re','remix','main','album','single','short','long','full','alt','alternative','rework','rough','final','early','demo','stereo','mono','',]);
+const MIXTAG=new Set(['dj mix','djmix','cdjmix','mix','mixtape','mix tape','dj set','live set','podcast','radio show','dj']);
+function isMix(r){const t=lc(r.title);if(MIXT.test(t)||r.tags.some(x=>MIXTAG.has(lc(x).trim())))return true;
+  const re=/([a-z0-9']+)?[\s\-(\[.#]*\bmix\b/g;let m;while((m=re.exec(t))){if(!MIXOK.has(m[1]||''))return true;}return false;}
+const visible=r=>!sold(r)&&!r._x&&!r._m&&!notDance(r)&&(!ELONLY||elec(r));
 function match(r){
   if(!filter)return true;const v=lc(filter.v);
   if(filter.k==='a')return artistsOf(r).some(x=>lc(x)===v);
@@ -508,10 +528,10 @@ function match(r){
 }
 const pool=()=>R.filter(r=>visible(r)&&(showSeen||!SEEN.has(r.key))&&priceOk(r)&&(!GF||r.tags.includes(GF))&&match(r));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
-function choose(p){
+function choose(p,mustPlay){
   if(!p.length)return null;
   // liefst een nummer dat meteen kan spelen (met werkende afspeellink): dan start de muziek vanzelf
-  const pl=p.filter(streamOk);if(pl.length&&Math.random()<.92)p=pl;
+  const pl=p.filter(streamOk);if(pl.length&&(mustPlay||Math.random()<.92))p=pl;
   // 1) kies eerst een label (elk label evenveel kans, ongeacht hoeveel releases het heeft), liefst eentje dat je net niet zag
   const g={};p.forEach(r=>(g[lc(r.label)]=g[lc(r.label)]||[]).push(r));
   const names=Object.keys(g),fresh=names.filter(n=>!RECENT.l.slice(-20).includes(n));
@@ -527,10 +547,10 @@ function remember(r){
   ['l','a','t'].forEach(k=>{if(RECENT[k].length>40)RECENT[k].splice(0,RECENT[k].length-40);});
 }
 function markSeen(k){if(!SEEN.has(k)){SEEN.add(k);ST.seen.push(k);save();}}
-function next(markCur){            // markCur: huidige kaart als "gezien" opslaan (skip of bewaard)
+function next(markCur,mustPlay){   // markCur: huidige kaart als "gezien" opslaan (skip of bewaard)
   AU.want=true;                     // een nieuw nummer start altijd vanzelf
   if(cur&&markCur!==false)markSeen(cur.key);
-  cur=choose(pool());if(cur)remember(cur);render();
+  cur=choose(pool(),mustPlay);if(cur)remember(cur);render();
 }
 function setFilter(f){
   filter=f;showSeen=false;tab='d';
