@@ -90,6 +90,7 @@ main:has(#card) .card iframe{flex:none}main:has(#card) .btns{margin-top:0}
 /* knoppen op het beeld */
 /* eigen speler */
 #plbox{flex:none}
+.nopl{font-family:var(--mono);font-size:.66rem;text-transform:uppercase;justify-content:space-between;min-height:58px}.nopl .lnk{white-space:nowrap}
 .pl{display:flex;gap:10px;align-items:center;padding:8px 12px 6px;border-top:2px solid var(--ink)}
 .pp{width:46px;height:46px;flex:none;background:var(--ink);color:var(--acc);border:0;border-radius:0;font-size:1rem;font-weight:800}
 .pmid{flex:1;min-width:0}
@@ -429,7 +430,7 @@ const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQAC
 const AU={a:new Audio(),b:new Audio(),el:null,key:null,ctx:null,an:null,buf:null,real:false,want:true,unlocked:false,fail:{},nocors:{}};
 AU.a.crossOrigin='anonymous';AU.a.preload='auto';AU.b.preload='auto';
 // werkt de afspeellink nog? Bandcamp zet de vervaldatum in de link (token=<tijd>_...), anders: een dag na ophalen
-const streamOk=r=>{if(!r||!r.stream||r.source==='mixcloud')return false;if(r.source==='audius')return true;
+const streamOk=r=>{if(!r||!r.stream||r.source==='mixcloud')return false;if(r.source==='audius'||r.source==='archive')return true;
   const m=/[?&]token=(\d{9,})_/.exec(r.stream)||/[?&]ts=(\d{9,})/.exec(r.stream);
   const exp=m?+m[1]:(r.stream_t||0)+20*3600;return exp*1000>Date.now()+90000;};
 const hasStream=r=>streamOk(r)&&!AU.fail[r.key];
@@ -447,7 +448,8 @@ function auLoad(r){               // laadt het nummer van deze kaart (eerst met 
   [AU.a,AU.b].forEach(el=>{el.pause();});
   AU.key=r.key;AU.r=r;AU.real=false;mediaSession(r);
   const tryPlain=()=>{if(AU.key!==r.key)return;AU.el=AU.b;AU.real=false;AU.b.src=r.stream;AU.b.load();
-    AU.b.onerror=()=>{if(AU.key!==r.key)return;AU.fail[r.key]=1;AU.key=null;AU.el=null;if(cur&&cur.key===r.key&&tab==='d')playerArea();};
+    AU.b.onerror=()=>{if(AU.key!==r.key)return;AU.fail[r.key]=1;AU.key=null;AU.el=null;   // link werkt niet (meer): meteen het volgende
+      if(cur&&cur.key===r.key&&tab==='d'){if(AU.want)next(false,true);else playerArea();}};
     if(AU.want)AU.b.play().catch(()=>{});auUi();};
   const host=(r.stream.match(/^https?:\/\/([^/]+)/)||[])[1]||'';
   if(AU.an&&!AU.nocors[host]){AU.el=AU.a;AU.a.onerror=()=>{if(AU.key===r.key&&AU.el===AU.a){AU.nocors[host]=1;tryPlain();}};AU.a.src=r.stream;AU.a.load();AU.real=true;
@@ -461,14 +463,15 @@ function auToggle(){const first=!AU.unlocked;auUnlock();if(AU.ctx&&AU.ctx.state!
 // eerste tik ergens in de app: geluid vrijgeven en het nummer van de kaart meteen starten
 document.addEventListener('pointerdown',e=>{if(AU.unlocked)return;if(e.target.closest('#pp,#np'))return;
   auUnlock();if(AU.ctx&&AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});
-  if(AU.want&&cur&&tab==='d'&&hasStream(cur)&&!cur._embed){AU.key=null;auLoad(cur);}},true);
+  if(AU.want&&cur&&tab==='d'&&hasStream(cur)){AU.key=null;auLoad(cur);}},true);
 function auUi(){const el=AU.el,pp=$('pp');if(!pp)return npUi();
   const playing=el&&!el.paused;pp.textContent=playing?'❚❚':'▶';pp.setAttribute('aria-label',playing?'Pauze':'Afspelen');
   const d=el&&el.duration,t=el?el.currentTime:0;if($('ps')&&!AU.seeking)$('ps').value=d?Math.round(t/d*1000):0;
   if($('pt'))$('pt').textContent=fmtT(t)+(d?' / '+fmtT(d):'');
   if($('pb')){const r=AU.r||{};$('pb').textContent=AU.real?'● echte beat':r.bpm>0?'● '+Math.round(r.bpm)+' bpm':'○ beat nagebootst';}
   npUi();}
-function npUi(){const np=$('np');if(!np)return;const el=AU.el,r=AU.r;   // speelt verder op andere tabbladen
+function listUi(){document.querySelectorAll('[data-play]').forEach(b=>{const on=AU.key===b.dataset.play&&AU.el&&!AU.el.paused,i=b.querySelector('i');if(i)i.textContent=on?'❚❚':'▶';});}
+function npUi(){listUi();const np=$('np');if(!np)return;const el=AU.el,r=AU.r;   // speelt verder op andere tabbladen
   const show=!!(el&&r&&(tab!=='d'||!cur||cur.key!==AU.key)&&(!el.paused||el.currentTime>0));
   np.hidden=!show;if(!show)return;np.textContent=(el.paused?'▶ ':'❚❚ ')+r.title+' · '+r.artist;
   np.setAttribute('aria-label',el.paused?'Muziek verder spelen':'Muziek pauzeren');}
@@ -485,19 +488,19 @@ function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
   h('play',()=>{AU.want=true;if(AU.el)AU.el.play().catch(()=>{});});
   h('pause',()=>{AU.want=false;if(AU.el)AU.el.pause();});
   h('nexttrack',()=>{if(tab==='d')next(true,true);else{const x=choose(pool().filter(r=>hasStream(r)&&r.key!==AU.key),true);if(x){markSeen(AU.key);cur=x;remember(x);AU.want=true;auLoad(x);npUi();}}});}
-function playerArea(){           // eigen speler, of de speler van het platform zelf
+function playerArea(){           // altijd onze eigen speler; zonder afspeellink: uitleg en een knop naar de pagina
   const box=$('plbox');if(!box||!cur)return;
-  if(hasStream(cur)&&!cur._embed){
-    box.innerHTML=`<div class="pl"><button class="pp" id="pp" aria-label="Afspelen">▶</button><div class="pmid"><input type="range" id="ps" min="0" max="1000" value="0" aria-label="Spoelen"><div class="pinfo"><span id="pt">0:00</span><span id="pb"></span><button class="lnk" id="pe">${esc(srcName(cur))}-speler</button></div></div></div>`;
+  if(hasStream(cur)){
+    box.innerHTML=`<div class="pl"><button class="pp" id="pp" aria-label="Afspelen">▶</button><div class="pmid"><input type="range" id="ps" min="0" max="1000" value="0" aria-label="Spoelen"><div class="pinfo"><span id="pt">0:00</span><span id="pb"></span></div></div></div>`;
     auLoad(cur);
     $('pp').onclick=auToggle;
     const ps=$('ps');ps.oninput=()=>{AU.seeking=true;const el=AU.el;if(el&&el.duration)$('pt').textContent=fmtT(ps.value/1000*el.duration)+' / '+fmtT(el.duration);};
     ps.onchange=()=>{AU.seeking=false;const el=AU.el;if(el&&el.duration)el.currentTime=ps.value/1000*el.duration;};
-    $('pe').onclick=()=>{cur._embed=true;if(AU.el){AU.want=false;AU.el.pause();}playerArea();};
     auUi();
   }else{
     if(AU.el&&!AU.el.paused&&AU.key!==cur.key){AU.el.pause();}
-    box.innerHTML=`<iframe src="${esc(embedUrl(cur))}" title="Speler" seamless></iframe>`;
+    box.innerHTML=`<div class="pl nopl"><span>Nog niet te beluisteren: de zoeker haalt de muziek binnenkort op.</span><button class="lnk" id="po">${esc(srcName(cur))} ↗</button></div>`;
+    $('po').onclick=()=>openPage(cur.url);
   }
 }
 
@@ -532,7 +535,7 @@ const pick=a=>a[Math.floor(Math.random()*a.length)];
 function choose(p,mustPlay){
   if(!p.length)return null;
   // liefst een nummer dat meteen kan spelen (met werkende afspeellink): dan start de muziek vanzelf
-  const pl=p.filter(streamOk);if(pl.length&&(mustPlay||Math.random()<.92))p=pl;
+  const pl=p.filter(streamOk);if(pl.length)p=pl;   // altijd een nummer dat zelf kan spelen, als er zo zijn
   // 1) kies eerst een label (elk label evenveel kans, ongeacht hoeveel releases het heeft), liefst eentje dat je net niet zag
   const g={};p.forEach(r=>(g[lc(r.label)]=g[lc(r.label)]||[]).push(r));
   const names=Object.keys(g),fresh=names.filter(n=>!RECENT.l.slice(-20).includes(n));
@@ -714,13 +717,12 @@ function browseList(){
   return L;
 }
 function rowHtml(r){
-  const playing=G.play===r.key;
-  return `<div class="rowwrap" data-k="${esc(r.key)}"><div class="row"><button class="cv" data-play="${esc(r.key)}" aria-label="${playing?'Stop':'Speel'} ${esc(r.title)}"><span style="display:block;width:100%;height:100%;${coverCss(r)}"></span><i>${playing?'❚❚':'▶'}</i></button>
+  const playing=AU.key===r.key&&AU.el&&!AU.el.paused,can=hasStream(r);
+  return `<div class="rowwrap" data-k="${esc(r.key)}"><div class="row"><button class="cv" ${can?`data-play="${esc(r.key)}"`:'disabled'} aria-label="${playing?'Pauze':'Speel'} ${esc(r.title)}"><span style="display:block;width:100%;height:100%;${coverCss(r)}"></span>${can?`<i>${playing?'❚❚':'▶'}</i>`:''}</button>
   <div class="mid"><b><a class="lnk" href="${esc(r.url)}" data-open="${esc(r.url)}">${esc(r.title)}</a></b>
   <span class="sub">${artistsOf(r).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ')}${r.label?` · <button class="lnk" data-l="${esc(r.label)}">${esc(r.label)}</button>`:''}</span>
   <span>${badge(r)} <small>${esc(r.tags.slice(0,3).join(' · '))}</small></span></div>
-  <div class="acts"><button class="hl ${isLiked(r.key)?'on':''}" data-like="${esc(r.key)}" aria-label="Bewaar" aria-pressed="${isLiked(r.key)}">♥</button><button class="${inCart(r.key)?'on':''}" data-cart="${esc(r.key)}" aria-pressed="${inCart(r.key)}">${inCart(r.key)?'✓':'+'} Mand</button></div></div>
-  ${playing?`<iframe src="${esc(embedUrl(r))}" title="Speler" seamless></iframe>`:''}</div>`;
+  <div class="acts"><button class="hl ${isLiked(r.key)?'on':''}" data-like="${esc(r.key)}" aria-label="Bewaar" aria-pressed="${isLiked(r.key)}">♥</button><button class="${inCart(r.key)?'on':''}" data-cart="${esc(r.key)}" aria-pressed="${inCart(r.key)}">${inCart(r.key)?'✓':'+'} Mand</button></div></div></div>`;
 }
 let BL=[],io=null;
 function fillList(){
@@ -761,8 +763,10 @@ $('view').addEventListener('click',e=>{
   const b=e.target.closest('[data-open],[data-a],[data-l],[data-t],[data-q],[data-play],[data-like],[data-cart]');if(!b)return;
   const d=b.dataset;
   if(d.open!==undefined){e.preventDefault();openPage(d.open);return;}
-  if(d.play){G.play=G.play===d.play?null:d.play;
-    document.querySelectorAll('#glist .rowwrap').forEach(w=>{const k=w.dataset.k,r=byKey(k);if(k===d.play||w.querySelector('iframe')){const n=document.createElement('div');n.innerHTML=rowHtml(r);w.replaceWith(n.firstChild);}});return;}
+  if(d.play){const r=byKey(d.play);if(!r)return;auUnlock();if(AU.ctx&&AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});
+    if(AU.key===r.key&&AU.el){if(AU.el.paused){AU.want=true;AU.el.play().catch(()=>{});}else{AU.want=false;AU.el.pause();}}
+    else{AU.want=true;auLoad(r);}
+    auUi();return;}
   if(d.like){toggleLike(d.like);b.classList.toggle('on',isLiked(d.like));b.setAttribute('aria-pressed',isLiked(d.like));return;}
   if(d.cart){toggleCart(d.cart);const on=inCart(d.cart);b.classList.toggle('on',on);b.textContent=(on?'✓':'+')+' Mand';b.setAttribute('aria-pressed',on);if(tab==='m')render();return;}
   if(tab==='g'){const v=d.a||d.l||d.t;if(d.t){G.tag=d.t;browse($('view'));}else{G.q=v;browse($('view'));}$('view').scrollTop=0;return;}
