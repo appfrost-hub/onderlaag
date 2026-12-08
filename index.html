@@ -125,7 +125,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;background:var(--acc)
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let MODE='api',R=[],GEN=0,ST={liked:[],seen:[],cart:[]},SEEN=new Set(),tab='d',cur=null,filter=null,showSeen=false,STATS=null,MSG='';
+let MODE='api',R=[],GEN=0,ST={liked:[],seen:[],cart:[],heard:[]},SEEN=new Set(),tab='d',cur=null,filter=null,showSeen=false,STATS=null,MSG='';
 let priceF=+(localStorage.getItem('pf')||0),GF=localStorage.getItem('gf')||'';
 const RECENT={l:[],t:[],a:[]};           // wat je net gezien hebt, zodat we variëren
 const G={q:'',tag:'',sort:'new',n:40,play:null};
@@ -160,8 +160,11 @@ const priceOk=r=>priceF===0||(priceF===1&&isFree(r))||(priceF===2&&(isFree(r)||(
 const badge=r=>`<span class="pr ${isFree(r)?'free':sold(r)?'sold':''}">${esc(priceTxt(r))}</span>`;
 const inCart=k=>ST.cart.includes(k);
 const isLiked=k=>ST.liked.includes(k);
-function toggleCart(k){ST.cart=inCart(k)?ST.cart.filter(x=>x!==k):[...ST.cart,k];save();cartCount();}
-function toggleLike(k){ST.liked=isLiked(k)?ST.liked.filter(x=>x!==k):[...ST.liked,k];save();}
+function toggleCart(k){ST.cart=inCart(k)?ST.cart.filter(x=>x!==k):[...ST.cart,k];if(inCart(k))heardDel(k);save();cartCount();}
+function toggleLike(k){ST.liked=isLiked(k)?ST.liked.filter(x=>x!==k):[...ST.liked,k];heardDel(k);save();}
+// beluisterd zonder zelf te kiezen (nummer liep vanzelf af): later nog bewaren, in de mand of weg
+function heardAdd(k){ST.heard=ST.heard||[];if(isLiked(k)||ST.heard.includes(k))return;ST.heard.unshift(k);if(ST.heard.length>500)ST.heard.length=500;save();}
+function heardDel(k){if(ST.heard&&ST.heard.includes(k)){ST.heard=ST.heard.filter(x=>x!==k);save();}}
 function cartCount(){$('tM').lastChild.textContent='Mand'+(ST.cart.length?` (${ST.cart.length})`:'');}
 function openPage(u){
   if(MODE==='api')fetch('api/open',{method:'POST',headers:HDR,body:JSON.stringify({urls:[u],page:true})}).catch(()=>{});
@@ -474,9 +477,12 @@ function npUi(){listUi();const np=$('np');if(!np)return;const el=AU.el,r=AU.r;  
   np.setAttribute('aria-label',el.paused?'Muziek verder spelen':'Muziek pauzeren');}
 [AU.a,AU.b].forEach(el=>['play','pause','timeupdate','loadedmetadata','ended'].forEach(ev=>el.addEventListener(ev,()=>{if(el===AU.el)auUi();})));
 // nummer gedaan: meteen het volgende (ook met vergrendelde gsm), altijd eentje dat zelf kan spelen
-[AU.a,AU.b].forEach(el=>el.addEventListener('ended',()=>{if(el!==AU.el||el.src===SILENT)return;
-  if(tab==='d'&&cur&&cur.key===AU.key)next(true,true);
-  else{const r=choose(pool().filter(r=>hasStream(r)&&r.key!==AU.key),true);if(r){markSeen(AU.key);cur=r;remember(r);AU.want=true;auLoad(r);npUi();}}}));
+// Het nummer telt als "beluisterd" (komt in Bewaard onder Beluisterd), zodat je achteraf nog kan kiezen wat je ermee doet.
+function autoNext(listened){const prev=AU.r;if(prev&&listened)heardAdd(prev.key);
+  const x=choose(pool().filter(r=>hasStream(r)&&r.key!==AU.key),true,prev);if(!x)return;
+  if(AU.key)markSeen(AU.key);cur=x;remember(x);AU.want=true;
+  if(tab==='d')render();else{auLoad(x);npUi();}}
+[AU.a,AU.b].forEach(el=>el.addEventListener('ended',()=>{if(el!==AU.el||el.src===SILENT)return;autoNext(true);}));
 // gestopt zonder dat jij op pauze drukte (scherm vergrendeld, app op de achtergrond): gewoon verder spelen
 [AU.a,AU.b].forEach(el=>el.addEventListener('pause',()=>{if(el!==AU.el||el.ended||el.src===SILENT||!AU.want)return;
   setTimeout(()=>{if(AU.want&&el===AU.el&&el.paused&&!el.ended)el.play().catch(()=>{});},400);}));
@@ -488,7 +494,7 @@ function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
   const ms=navigator.mediaSession,h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){}};
   h('play',()=>{AU.want=true;if(AU.el)AU.el.play().catch(()=>{});});
   h('pause',()=>{AU.want=false;if(AU.el)AU.el.pause();});
-  h('nexttrack',()=>{if(tab==='d')next(true,true);else{const x=choose(pool().filter(r=>hasStream(r)&&r.key!==AU.key),true);if(x){markSeen(AU.key);cur=x;remember(x);AU.want=true;auLoad(x);npUi();}}});}
+  h('nexttrack',()=>autoNext(!!(AU.el&&AU.el.currentTime>=30)));}
 function playerArea(){           // altijd onze eigen speler; zonder afspeellink: uitleg en een knop naar de pagina
   const box=$('plbox');if(!box||!cur)return;
   if(hasStream(cur)){
@@ -533,8 +539,14 @@ function match(r){
 }
 const pool=()=>R.filter(r=>visible(r)&&(showSeen||!SEEN.has(r.key))&&priceOk(r)&&(!GF||r.tags.includes(GF))&&match(r));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
-function choose(p,mustPlay){
+const GENERIC=new Set(['electronic','electronica','experimental','dance','instrumental','alternative','beats','underground','club','music']);
+function choose(p,mustPlay,like){
   if(!p.length)return null;
+  if(like){                         // na een nummer dat vanzelf afliep: liefst iets in hetzelfde genre
+    const want=like.tags.map(lc).filter(t=>!GENERIC.has(t));
+    if(want.length){const ov=r=>r.key===like.key?0:r.tags.reduce((n,t)=>n+(want.includes(lc(t))?1:0),0);
+      const cand=p.filter(streamOk),best=Math.min(2,Math.max(0,...cand.map(ov)));   // liefst 2 gedeelde genres, anders 1
+      if(best>0)p=cand.filter(r=>ov(r)>=best);}}
   // liefst een nummer dat meteen kan spelen (met werkende afspeellink): dan start de muziek vanzelf
   const pl=p.filter(streamOk);if(pl.length)p=pl;   // altijd een nummer dat zelf kan spelen, als er zo zijn
   // 1) kies eerst een label (elk label evenveel kans, ongeacht hoeveel releases het heeft), liefst eentje dat je net niet zag
@@ -658,7 +670,7 @@ async function loadInfo(name,tries){
 /* like-venster: pas bij een expliciete keuze wordt iets bewaard */
 let pend=null;
 function closeSheet(){$('sheet').classList.remove('open');pend=null;}
-function commit(r){if(!isLiked(r.key)){ST.liked.push(r.key);}markSeen(r.key);save();}
+function commit(r){if(!isLiked(r.key)){ST.liked.push(r.key);}heardDel(r.key);markSeen(r.key);save();}
 function openSheet(r){
   pend=r;
   const as=artistsOf(r);
@@ -780,10 +792,15 @@ $('view').addEventListener('click',e=>{
 /* bewaard, mand, bronnen */
 function dl(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click();}
 function saved(v){
-  const L=ST.liked.map(byKey).filter(Boolean);
-  v.innerHTML=(L.length?`<div class="bar"><span class="note">${L.length} bewaard</span><button class="chip" id="ex">Lijst downloaden</button></div>`+L.map(r=>`<div class="row">${coverDiv(r,46)}<div class="mid"><b><a class="lnk" href="${esc(r.url)}" data-open="${esc(r.url)}">${esc(r.title)}</a></b><span class="sub">${artistsOf(r).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ')} · <button class="lnk" data-l="${esc(r.label)}">${esc(r.label)}</button></span><span>${badge(r)}</span></div><button data-c="${esc(r.key)}" aria-label="Mand">${inCart(r.key)?'✓ Mand':'+ Mand'}</button><button data-x="${esc(r.key)}" aria-label="Verwijder">✕</button></div>`).join(''):'<div class="empty">Nog niets bewaard.</div>');
+  const L=ST.liked.map(byKey).filter(Boolean),H=(ST.heard||[]).map(byKey).filter(r=>r&&!isLiked(r.key));
+  const row=(r,heard)=>`<div class="row">${coverDiv(r,46)}<div class="mid"><b><a class="lnk" href="${esc(r.url)}" data-open="${esc(r.url)}">${esc(r.title)}</a></b><span class="sub">${artistsOf(r).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ')} · <button class="lnk" data-l="${esc(r.label)}">${esc(r.label)}</button></span><span>${badge(r)}</span></div>${heard?`<button data-h="${esc(r.key)}" aria-label="Bewaar">♥</button>`:''}<button data-c="${esc(r.key)}" aria-label="Mand">${inCart(r.key)?'✓ Mand':'+ Mand'}</button><button data-${heard?'hx':'x'}="${esc(r.key)}" aria-label="Verwijder">✕</button></div>`;
+  v.innerHTML=(L.length?`<div class="bar"><span class="note">${L.length} bewaard</span><button class="chip" id="ex">Lijst downloaden</button></div>`+L.map(r=>row(r,false)).join(''):'<div class="empty">Nog niets bewaard.</div>')
+    +(H.length?`<div class="bar" style="margin-top:14px"><span class="note">Beluisterd, nog niet gekozen (${H.length})</span><button class="chip" id="hclr">Alles weg</button></div>`+H.map(r=>row(r,true)).join(''):'');
   v.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{ST.liked=ST.liked.filter(x=>x!==b.dataset.x);save();render();});
+  v.querySelectorAll('[data-hx]').forEach(b=>b.onclick=()=>{heardDel(b.dataset.hx);render();});
+  v.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{toggleLike(b.dataset.h);render();});
   v.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{toggleCart(b.dataset.c);render();});
+  if($('hclr'))$('hclr').onclick=()=>{ST.heard=[];save();render();};
   if($('ex'))$('ex').onclick=()=>dl('onderlaag-bewaard.txt',L.map(r=>`${r.artist} - ${r.title} (${r.label}), ${priceTxt(r)}\n${r.url}`).join('\n\n'));
 }
 function curSel(id){return `<label class="cursel"><span>Toon prijzen in</span><select id="${id}" aria-label="Munt">${opt(CURS,CUR)}</select></label>`;}
