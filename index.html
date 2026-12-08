@@ -643,7 +643,7 @@ function render(){if($('cnt'))$('cnt').textContent=R.filter(visible).length.toLo
   return discover(v);
 }
 const opt=(arr,val)=>arr.map(o=>`<option value="${o[0]}"${o[0]===val?' selected':''}>${o[1]}</option>`).join('');
-const PRICES=[[0,'Prijs'],[1,'Gratis te halen'],[2,'Tot ±5']];
+const PRICES=[[0,'Alle'],[1,'FREE'],[2,'Tot ±5']];
 
 function discover(v){
   const f=filter?`<button class="chip on" id="clr" aria-label="${filter.k==='t'?'Tagfilter aanpassen':'Filter wissen'}">${FN[filter.k]}: ${esc(filter.v)} ${filter.k==='t'?'✎':'✕'}</button>`:'';
