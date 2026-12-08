@@ -883,8 +883,12 @@ STREAM_FRESH = 18 * 3600   # Bandcamp-afspeellinks werken ongeveer een dag: na 1
 def stream_task(now):
     """Kiest een release waarvan de afspeellink ontbreekt of bijna verloopt, of waarvan de beat nog niet gemeten is.
     Om de beurt: links die bijna verlopen (zo blijft een vaste groep nummers speelbaar) en nieuwe."""
-    rows = q("SELECT * FROM releases WHERE stream!='' AND bpm=0 AND (source='audius' OR stream_t>?) LIMIT 1",
+    rows = q("SELECT * FROM releases WHERE stream!='' AND bpm=0 AND (source IN ('audius','archive') OR stream_t>?) LIMIT 1",
              (now - STREAM_FRESH,))
+    if rows:
+        return rows
+    # Internet Archive: de mp3-link zoeken we een keer op, hij blijft geldig
+    rows = q("SELECT * FROM releases WHERE source='archive' AND stream='' AND stream_t=0 LIMIT 1")
     if rows:
         return rows
     step = int(kv_get('st_turn', '0'))
@@ -903,9 +907,27 @@ def stream_task(now):
     return []
 
 
+def archive_stream(ident):
+    """De eerste mp3 van een Internet Archive-item (liefst de kleinste versie, die laadt het snelst)."""
+    j = json.loads(fetch('https://archive.org/metadata/' + quote(ident)))
+    mp3 = [f for f in j.get('files') or [] if str(f.get('name', '')).lower().endswith('.mp3')]
+    if not mp3:
+        return ''
+    first = sorted({str(f['name']) for f in mp3})[0].rsplit('/', 1)[-1].rsplit('.', 1)[0]
+    same = [f for f in mp3 if str(f['name']).rsplit('/', 1)[-1].rsplit('.', 1)[0].startswith(first[:20])] or mp3
+    f = min(same, key=lambda x: int(x.get('size') or 10 ** 12))
+    return f'https://archive.org/download/{quote(ident)}/{quote(str(f["name"]))}'
+
+
 def do_stream(row, now):
     """Afspeellink vernieuwen (volledige releasepagina) en, als dat nog niet gebeurde, de beat meten."""
-    r, fresh = dict(row), row['source'] == 'audius' or (row['stream'] and row['stream_t'] > now - STREAM_FRESH)
+    r, fresh = dict(row), row['source'] in ('audius', 'archive') or (row['stream'] and row['stream_t'] > now - STREAM_FRESH)
+    if row['source'] == 'archive' and not row['stream']:
+        st = archive_stream(row['url'].rsplit('/', 1)[-1])
+        run('UPDATE releases SET stream=?, stream_t=? WHERE key=?', (st, now, row['key']))
+        if not st:
+            return f"geen mp3 op Internet Archive: {row['url']}"
+        r = dict(row, stream=st)
     if not fresh:
         p = parse_release(fetch(row['url']), row['url'])
         if not p:
