@@ -424,8 +424,6 @@ function vizControls(){      // knoppen onder het beeld
 /* eigen speler: de app speelt de mp3 zelf af. Als de server het toelaat (CORS) luistert het beeld mee naar de
    echte beat (WebAudio). Mag dat niet, dan speelt hij gewoon af en is de beat nagebootst. Lukt afspelen helemaal
    niet (link verlopen), dan valt hij terug op de speler van Bandcamp zelf. Nooit een toestemmingsvraag. */
-// iPhone/iPad: geluid via WebAudio valt stil zodra de gsm vergrendelt. Daar spelen we altijd gewoon af (beat via BPM).
-const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.userAgent.includes('Mac')&&'ontouchend' in document);
 const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
 const AU={a:new Audio(),b:new Audio(),el:null,key:null,ctx:null,an:null,buf:null,real:false,want:true,unlocked:false,fail:{},nocors:{}};
 AU.a.crossOrigin='anonymous';AU.a.preload='auto';AU.b.preload='auto';
@@ -437,9 +435,8 @@ const hasStream=r=>streamOk(r)&&!AU.fail[r.key];
 const fmtT=t=>!isFinite(t)?'0:00':Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 function auUnlock(){            // binnen een tik: iPhone laat daarna ook automatisch afspelen toe
   if(AU.unlocked)return;AU.unlocked=true;
-  if(!IOS)try{AU.ctx=new (window.AudioContext||window.webkitAudioContext)();const src=AU.ctx.createMediaElementSource(AU.a);
-    AU.an=AU.ctx.createAnalyser();AU.an.fftSize=512;AU.an.smoothingTimeConstant=.5;src.connect(AU.an);AU.an.connect(AU.ctx.destination);
-    AU.buf=new Uint8Array(AU.an.frequencyBinCount);}catch(e){AU.ctx=null;AU.an=null;}
+  // Geen WebAudio meer: muziek die via WebAudio loopt, valt op veel gsm's stil zodra het scherm vergrendelt of je
+  // de app verlaat. We spelen gewoon af; het beeld volgt het tempo dat de zoeker gemeten heeft (bpm/beat0).
   const b=AU.b;if(!b.src||b.src===location.href)b.src=SILENT;b.muted=true;   // reserve-speler alvast vrijgeven, zonder geluid
   b.play().then(()=>{if(AU.el!==b)b.pause();b.muted=false;}).catch(()=>{b.muted=false;});
 }
@@ -480,6 +477,10 @@ function npUi(){listUi();const np=$('np');if(!np)return;const el=AU.el,r=AU.r;  
 [AU.a,AU.b].forEach(el=>el.addEventListener('ended',()=>{if(el!==AU.el||el.src===SILENT)return;
   if(tab==='d'&&cur&&cur.key===AU.key)next(true,true);
   else{const r=choose(pool().filter(r=>hasStream(r)&&r.key!==AU.key),true);if(r){markSeen(AU.key);cur=r;remember(r);AU.want=true;auLoad(r);npUi();}}}));
+// gestopt zonder dat jij op pauze drukte (scherm vergrendeld, app op de achtergrond): gewoon verder spelen
+[AU.a,AU.b].forEach(el=>el.addEventListener('pause',()=>{if(el!==AU.el||el.ended||el.src===SILENT||!AU.want)return;
+  setTimeout(()=>{if(AU.want&&el===AU.el&&el.paused&&!el.ended)el.play().catch(()=>{});},400);}));
+document.addEventListener('visibilitychange',()=>{const el=AU.el;if(el&&AU.want&&el.paused&&!el.ended&&el.currentTime>0)el.play().catch(()=>{});});
 // bediening op het vergrendelscherm en in het meldingencentrum
 function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
   try{navigator.mediaSession.metadata=new MediaMetadata({title:r.title||'',artist:r.artist||'',album:r.label||'Onderlaag',
@@ -498,7 +499,7 @@ function playerArea(){           // altijd onze eigen speler; zonder afspeellink
     ps.onchange=()=>{AU.seeking=false;const el=AU.el;if(el&&el.duration)el.currentTime=ps.value/1000*el.duration;};
     auUi();
   }else{
-    if(AU.el&&!AU.el.paused&&AU.key!==cur.key){AU.el.pause();}
+    if(AU.el&&!AU.el.paused&&AU.key!==cur.key){const e=AU.el;AU.el=null;AU.key=null;e.pause();npUi();}
     box.innerHTML=`<div class="pl nopl"><span>Nog niet te beluisteren: de zoeker haalt de muziek binnenkort op.</span><button class="lnk" id="po">${esc(srcName(cur))} ↗</button></div>`;
     $('po').onclick=()=>openPage(cur.url);
   }
