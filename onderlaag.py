@@ -73,6 +73,25 @@ DANCE = re.compile(r"techno|house|break|jungle|drum.?(and|n|&).?bass|dnb|garage|
                    r"new beat|balearic|lo.?fi house|wonky|glitch hop|\bdub\b|riddim|jackin|ghettotech|slap")
 
 
+# DJ-mixen, podcasts en sets: geen losse nummers, dus niet tonen. Zelfde regels als isMix() in index.html.
+MIX_TITLE = re.compile(r"\bdj[ -]?(mix|set)|\blive[ -]?set\b|\bmix[ -]?tape\b|\bpodcast|\bradio ?show|\bepisode\b|"
+                       r"\bguest ?mix|\bmixed by\b|\bb2b\b|boiler room|\bsession\b|\bcontinuous mix")
+MIX_OK = {'original', 'extended', 'club', 'radio', 'dub', 'vip', 'instrumental', 'edit', 'vocal', 're', 'remix',
+          'main', 'album', 'single', 'short', 'long', 'full', 'alt', 'alternative', 'rework',
+          'rough', 'final', 'early', 'demo', 'stereo', 'mono'}
+MIX_TAGS = {'dj mix', 'djmix', 'cdjmix', 'mix', 'mixtape', 'mix tape', 'dj set', 'live set', 'podcast', 'radio show', 'dj'}
+
+
+def is_mix(title, tags=()):
+    t = str(title or '').lower()
+    if MIX_TITLE.search(t) or any(str(x).lower().strip() in MIX_TAGS for x in tags):
+        return True
+    for m in re.finditer(r"([a-z0-9']+)?[\s\-(\[.#]*\bmix\b", t):
+        if (m.group(1) or '') not in MIX_OK:
+            return True
+    return False
+
+
 def dance(tags):
     return any(DANCE.search(str(t).lower()) for t in tags)
 
@@ -84,7 +103,7 @@ def off_genre(tags):
 def not_club(r):
     """Bandcamp-release die niet bij club of trippy hoort: een uitgesloten genre, of tags zonder enig elektronisch genre."""
     tags = r.get('tags') or []
-    return off_genre(tags) or (bool(tags) and not dance(tags))
+    return off_genre(tags) or (bool(tags) and not dance(tags)) or is_mix(r.get('title'), tags)
 
 
 def mark_bad(label_url, n=1):
@@ -109,9 +128,13 @@ def purge_off_genre():
     die alleen niet-dansmuziek blijken te maken. Releases zonder tags van andere labels blijven: de zoeker
     bekijkt ze later volledig en ruimt ze dan op als het geen dansmuziek is."""
     n, bad = 0, {}
-    for x in q("SELECT key, tags, label_url, COALESCE(source,'bandcamp') source FROM releases"):
+    run("DELETE FROM queue WHERE kind='mx'")
+    for x in q("SELECT key, title, tags, label_url, COALESCE(source,'bandcamp') source FROM releases"):
         tags = json.loads(x['tags'] or '[]')
-        if x['source'] in ('audius', 'mixcloud'):
+        if x['source'] == 'mixcloud' or is_mix(x['title'], tags):      # alleen echte nummers, geen DJ-mixen
+            n += run('DELETE FROM releases WHERE key=?', (x['key'],))
+            continue
+        if x['source'] == 'audius':
             if off_genre(tags):
                 n += run('DELETE FROM releases WHERE key=?', (x['key'],))
             continue
@@ -678,7 +701,7 @@ def do_audius(task):
         tags = as_tags([d.get('genre') or ''] + as_tags(d.get('tags')) + [d.get('mood') or ''])
         if term.lower() not in tags:
             tags.insert(1, term.lower())
-        if off_genre(tags):
+        if off_genre(tags) or is_mix(d.get('title'), tags) or (d.get('duration') or 0) > 15 * 60:   # lang = bijna altijd een DJ-mix
             continue
         name = str(u.get('name') or u.get('handle') or 'onbekende artiest')[:120]
         save_release({
@@ -851,8 +874,8 @@ def dig(now):
 # Om de beurt: zo raken MusicBrainz, Audius, Mixcloud en nieuwe labels nooit achteraan
 # een wachtrij van duizenden releases (elke soort krijgt vast een deel van de aanvragen).
 # 'st' = afspeellinks verversen en de beat meten (geen echte wachtrij, zie stream_task).
-TURNS = [('label',), ('st',), ('release',), ('mb', 'au', 'mx', 'ia'), ('st',), ('release',), ('label',), ('st',),
-         ('release',), ('mb', 'au', 'mx', 'ia'), ('st',), ('release',)]
+TURNS = [('label',), ('st',), ('release',), ('mb', 'au', 'ia'), ('st',), ('release',), ('label',), ('st',),
+         ('release',), ('mb', 'au', 'ia'), ('st',), ('release',)]
 STREAM_FRESH = 18 * 3600   # Bandcamp-afspeellinks werken ongeveer een dag: na 18 uur vernieuwen
 
 
@@ -927,7 +950,7 @@ def next_task():
                  "ORDER BY tries, added LIMIT 1", kinds)
         if rows:
             return rows
-    busy = [k for k in ('mb', 'au', 'mx', 'ia') if int(kv_get('pause_' + k, '0')) >= time.time()] or ['-']
+    busy = [k for k in ('mb', 'au', 'ia') if int(kv_get('pause_' + k, '0')) >= time.time()] or ['-']
     return q(f"SELECT * FROM queue WHERE status='pending' AND kind NOT IN ({','.join('?' * len(busy))}) "
              "ORDER BY tries, added LIMIT 1", busy)
 
@@ -1126,7 +1149,7 @@ def read_seeds():
             elif low.startswith('audius:'):
                 enqueue_task('au:' + line[7:].strip(), 'au', 'seeds.txt', prio=True)
             elif low.startswith('mixcloud:'):
-                enqueue_task('mx:' + line[9:].strip(), 'mx', 'seeds.txt')
+                pass                      # Mixcloud = DJ-mixen: bewust niet meer
             elif low.startswith('artist:'):
                 enqueue_task('mb:asearch:0:' + line[7:].strip(), 'mb', 'seeds.txt')
             elif low.startswith('label:'):
