@@ -786,11 +786,36 @@ def releases_list():
     return out
 
 
+ECB_URL = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml'
+
+
+def rates():
+    """Wisselkoersen van de Europese Centrale Bank (1 EUR = x), hoogstens twee keer per dag opgehaald.
+    De app rekent daarmee alle prijzen om naar de munt die je kiest."""
+    try:
+        old = json.loads(kv_get('rates', '{}'))
+    except Exception:
+        old = {}
+    if old.get('t', 0) > time.time() - 12 * 3600:
+        return old
+    try:
+        x = fetch(ECB_URL)
+        rs = {c: float(v) for c, v in re.findall(r"currency=['\"]([A-Z]{3})['\"]\s+rate=['\"]([0-9.]+)['\"]", x)}
+        d = re.search(r"time=['\"](\d{4}-\d{2}-\d{2})['\"]", x)
+        if len(rs) > 10:
+            rs['EUR'] = 1.0
+            old = {'t': int(time.time()), 'date': d.group(1) if d else '', 'eur': rs}
+            kv_set('rates', json.dumps(old))
+    except Exception as e:
+        kv_set('last_error', f'wisselkoersen: {e}')
+    return old
+
+
 def export_json(path):
     # ook de foutieve links bewaren, anders worden dode pagina's bij elke GitHub-run opnieuw geprobeerd
     queue = q("SELECT url,kind,status,via,added,tries,last FROM queue")
     Path(path).write_text(json.dumps({'generated': int(time.time()), 'releases': releases_list(), 'queue': queue,
-                                      'artists': q('SELECT * FROM artist_info')},
+                                      'artists': q('SELECT * FROM artist_info'), 'rates': rates()},
                                      ensure_ascii=False), encoding='utf-8')
 
 
@@ -871,7 +896,7 @@ class Handler(SimpleHTTPRequestHandler):
         if p == '/api/state':
             return self._json(json.loads(kv_get('state', '{"liked":[],"seen":[],"cart":[]}')))
         if p == '/api/stats':
-            return self._json(stats())
+            return self._json(dict(stats(), rates=rates()))
         if p == '/api/artist':
             name = parse_qs(urlparse(self.path).query).get('name', [''])[0]
             r = q('SELECT * FROM artist_info WHERE k=?', (akey(name),))

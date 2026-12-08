@@ -34,6 +34,8 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 - Alleen club en trippy: `OFF_GENRE`/`OK_GENRE`/`CLUB` in onderlaag.py en `OFFG`/`OKG` in index.html (zelfde lijst, geen lookbehind voor oude Safari). De zoeker bewaart en volgt zulke releases niet en ruimt ze bij de start op (`purge_off_genre`); de app verbergt ze altijd.
 - Filters: prijs, genre, alleen elektronisch (regex `ELEC` op tags, uit te zetten in Bronnen), uitverkocht verborgen.
 - Variatie: `choose()` kiest eerst een label (gelijke kans per label, niet de laatste 20), daarna andere artiest en genres, kleine voorkeur voor `fans<20`.
+- Vormgeving "poster" (ontwerp C): licht papier `--bg:#f1efe8`, zwarte lijnen van 2px, geen afgeronde hoeken, vette koppen (`--disp`), mono labels in hoofdletters (`--mono`), felgroen accent `--acc:#c6ff3d`. Knoppen Ontdek: Skip / Bewaar / Mand.
+- Valuta: `CUR` (localStorage `cur`, kiezen in Mand en Bronnen; leeg = origineel). Koersen van de ECB: `rates()` in onderlaag.py, in `data.json` (`rates`) en `/api/stats`; anders `FX0` in index.html. `amt()` toont omgerekend met ≈. Mand toont een totaal per platform in de gekozen munt.
 - Mand: opent Bandcamp-koopstappen (`?action=buy`) in de gewone browser. Er wordt nooit betaald in de app.
 
 ## Bekende beperkingen en ideeën
