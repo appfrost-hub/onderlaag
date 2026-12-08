@@ -51,6 +51,10 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 - Leren: uitgeluisterd +0,4, ≥30 s +0,2, opnieuw beluisterd +0,5, skip <15 s −0,3, uit Beluisterd weg −0,4. `ST.fb`, `ST.later`, `ST.recHist` gaan mee in `/api/state`.
 - Klank: de zoeker bewaart `feat` (JSON, 5 getallen 0–1: energie, dynamiek, dichtheid stoten, puls, opbouw) uit `audio_features()` op de luidheidscurve; samen met de beat gemeten in `do_stream`. ONGETEST op echte nummers (alleen synthetisch). Geen gegevens over luistergemeenschappen.
 
+## Spotify-playlist (index.html, `SP`/`sp*`)
+- Bewaarde nummers gaan ook naar een privé Spotify-playlist "Onderlaag – Bewaard". PKCE-login zonder server (`spLogin`/`spInit`/`spToken`), Client ID van de gebruiker zelf (localStorage `spc`; eigen app op developer.spotify.com, redirect URI = `spRedirect()`). Tokens `spt`, playlist `spl`, gevonden nummers `spm` (key → uri of '-'), alleen lokaal per toestel.
+- `spSync()` na elke like en bij opstarten: zoekt track (artiest + titel), anders album → eerste nummer; namen vergeleken met `spSame`. Playlist via `/me/playlists` (terugval `/users/{id}/playlists`), toevoegen via `/playlists/{id}/items` (terugval `/tracks`). Vak in Bewaard (`spBox`). Getest met nagebootste Spotify, NIET tegen de echte API.
+
 ## Bekende beperkingen en ideeën
 - Op iPhone (Safari) geen tabbladgeluid, dus geen echte beat. Idee: Internet Archive-audio analyseren (CORS onbekend).
 - Statische versie heeft geen live zoeker, geen MusicBrainz-paneel en bewaart likes alleen lokaal.

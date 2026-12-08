@@ -187,7 +187,7 @@ const badge=r=>`<span class="pr ${isFree(r)?'free':sold(r)?'sold':''}">${esc(pri
 const inCart=k=>ST.cart.includes(k);
 const isLiked=k=>ST.liked.includes(k);
 function toggleCart(k){ST.cart=inCart(k)?ST.cart.filter(x=>x!==k):[...ST.cart,k];if(inCart(k))heardDel(k);save();cartCount();}
-function toggleLike(k){ST.liked=isLiked(k)?ST.liked.filter(x=>x!==k):[...ST.liked,k];heardDel(k);save();}
+function toggleLike(k){ST.liked=isLiked(k)?ST.liked.filter(x=>x!==k):[...ST.liked,k];heardDel(k);save();if(isLiked(k))setTimeout(spSync,400);}
 // beluisterd zonder zelf te kiezen (nummer liep vanzelf af): later nog bewaren, in de mand of weg
 function heardAdd(k){ST.heard=ST.heard||[];if(isLiked(k)||ST.heard.includes(k))return;ST.heard.unshift(k);if(ST.heard.length>500)ST.heard.length=500;save();}
 function heardDel(k){if(ST.heard&&ST.heard.includes(k)){ST.heard=ST.heard.filter(x=>x!==k);save();}}
@@ -822,6 +822,7 @@ async function boot(){
   $('np').onclick=()=>{const el=AU.el;if(!el)return;if(el.paused){AU.want=true;el.play().catch(()=>{});}else{AU.want=false;el.pause();}auUi();};
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   next(false);
+  if(spTok())setTimeout(spSync,1500);     // nieuw bewaarde nummers ook op Spotify zetten
 }
 // statische versie: de GitHub-taak zet elke 6 uur een nieuwe data.json klaar, die halen we op zonder herladen
 async function refreshStatic(){try{const j=await jget('data.json');if(j.generated===GEN)return;
@@ -904,7 +905,7 @@ async function loadInfo(name,tries){
 /* like-venster: pas bij een expliciete keuze wordt iets bewaard */
 let pend=null;
 function closeSheet(){$('sheet').classList.remove('open');pend=null;}
-function commit(r){if(!isLiked(r.key)){ST.liked.push(r.key);}heardDel(r.key);markSeen(r.key);save();}
+function commit(r){if(!isLiked(r.key)){ST.liked.push(r.key);setTimeout(spSync,400);}heardDel(r.key);markSeen(r.key);save();}
 function openSheet(r){
   pend=r;
   const as=artistsOf(r);
@@ -1032,10 +1033,11 @@ function saved(v){
   const LT=(ST.later||[]).map(byKey).filter(r=>r&&!isLiked(r.key)),BA=Object.entries(fbA()).filter(x=>x[1].never);
   v.innerHTML=recSection()+'<div style="height:10px"></div>'
     +(LT.length?`<div class="bar"><span class="note">Later beluisteren (${LT.length})</span></div>`+LT.map(r=>rowHtml(r).replace('<div class="acts">',`<div class="acts"><button data-lx="${esc(r.key)}" aria-label="Uit Later">✕</button>`)).join('')+'<div style="height:10px"></div>':'')
+    +spBox()+'<div style="height:10px"></div>'
     +(L.length?`<div class="bar"><span class="note">${L.length} bewaard</span><button class="chip" id="ex">Lijst downloaden</button></div>`+L.map(r=>row(r,false)).join(''):'<div class="empty">Nog niets bewaard.</div>')
     +(H.length?`<div class="bar" style="margin-top:14px"><span class="note">Beluisterd, nog niet gekozen (${H.length})</span><button class="chip" id="hclr">Alles weg</button></div>`+H.map(r=>row(r,true)).join(''):'')
     +(BA.length?`<div class="bar" style="margin-top:14px"><span class="note">Nooit aanbevelen (tik om terug te zetten)</span></div><div class="bar" style="justify-content:flex-start;flex-wrap:wrap;gap:6px">${BA.map(([k,o])=>`<button class="chip" data-unb="${esc(k)}">${esc(o.n||k)} ✕</button>`).join('')}</div>`:'');
-  wireModes(v,render);if($('rnew'))$('rnew').onclick=()=>{REC.list=null;render();};
+  spWire();wireModes(v,render);if($('rnew'))$('rnew').onclick=()=>{REC.list=null;render();};
   v.querySelectorAll('[data-lx]').forEach(b=>b.onclick=()=>{laterToggle(b.dataset.lx);render();});
   v.querySelectorAll('[data-unb]').forEach(b=>b.onclick=()=>{delete fbA()[b.dataset.unb];REC.q=[];REC.list=null;save();render();});
   v.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{ST.liked=ST.liked.filter(x=>x!==b.dataset.x);save();render();});
@@ -1087,6 +1089,82 @@ function sources(v){
     }catch(e){MSG='Mislukt.';}$('sm').textContent=MSG;$('su').value='';refresh();};
   if(!s)refresh();
 }
+/* ===== Spotify: bewaarde nummers ook in een eigen Spotify-playlist =====
+   Officiële koppeling (inloggen bij Spotify met PKCE, geen wachtwoord in de app). Je maakt eenmalig een eigen
+   "app" aan op developer.spotify.com en plakt de Client ID in Bronnen. Bewaar je iets, dan zoekt de app het nummer
+   op Spotify (artiest + titel) en zet het in de playlist "Onderlaag – Bewaard". Underground releases staan er
+   vaak niet op: die blijven alleen in de app. */
+const SP={id:localStorage.getItem('spc')||'',busy:false,msg:''};
+const spTok=()=>{try{return JSON.parse(localStorage.getItem('spt')||'null');}catch(e){return null;}};
+const spMap=()=>{try{return JSON.parse(localStorage.getItem('spm')||'{}');}catch(e){return {};}};   // key -> spotify-uri of '-'
+const spRedirect=()=>location.origin+location.pathname.replace(/index\.html$/,'');
+const b64u=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function spLogin(){if(!SP.id)return;
+  const v=b64u(crypto.getRandomValues(new Uint8Array(48)));localStorage.setItem('spv',v);
+  const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({client_id:SP.id,response_type:'code',redirect_uri:spRedirect(),
+    code_challenge_method:'S256',code_challenge:ch,scope:'playlist-modify-private playlist-modify-public'});}
+async function spToken(body){const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(Object.assign({client_id:SP.id},body))});
+  const j=await r.json();if(!r.ok)throw new Error(j.error_description||j.error||r.status);
+  const old=spTok()||{};localStorage.setItem('spt',JSON.stringify({a:j.access_token,r:j.refresh_token||old.r,exp:Date.now()+(j.expires_in-60)*1000}));}
+// terug van Spotify met ?code=...: inwisselen voor een sleutel en de adresbalk weer opkuisen
+async function spInit(){const u=new URL(location.href),c=u.searchParams.get('code');
+  if(u.searchParams.get('error')){SP.msg='Spotify-koppeling geannuleerd.';history.replaceState(null,'',spRedirect());return;}
+  if(!c)return;history.replaceState(null,'',spRedirect());
+  try{await spToken({grant_type:'authorization_code',code:c,redirect_uri:spRedirect(),code_verifier:localStorage.getItem('spv')||''});
+    SP.msg='Spotify gekoppeld.';}catch(e){SP.msg='Koppelen mislukt: '+e.message;}}
+async function spApi(path,opt={}){let t=spTok();if(!t)throw new Error('niet gekoppeld');
+  if(Date.now()>t.exp){await spToken({grant_type:'refresh_token',refresh_token:t.r});t=spTok();}
+  for(let i=0;i<4;i++){const r=await fetch('https://api.spotify.com/v1'+path,Object.assign({},opt,{headers:{Authorization:'Bearer '+t.a,'Content-Type':'application/json'}}));
+    if(r.status===429){await new Promise(z=>setTimeout(z,(+r.headers.get('Retry-After')||3)*1000));continue;}
+    if(r.status===401){localStorage.removeItem('spt');throw new Error('opnieuw koppelen nodig');}
+    const j=r.status===204?{}:await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error((j.error&&j.error.message)||r.status),{status:r.status});return j;}
+  throw new Error('Spotify is even te druk');}
+// zelfde nummer? namen vergelijken zonder hoofdletters, leestekens en "(Original Mix)"
+const spN=s=>lc(s).replace(/\(.*?\)|\[.*?\]/g,'').replace(/\b(feat|ft)\b.*$/,'').replace(/[^a-z0-9]+/g,' ').trim();
+const spSame=(a,b)=>{a=spN(a);b=spN(b);return !!a&&!!b&&(a===b||a.includes(b)||b.includes(a));};
+async function spFind(r){const as=artistsOf(r),a=as[0]||r.artist,t=r.title.replace(/^.*? - /,'');
+  const okA=x=>(x.artists||[]).some(y=>as.some(z=>spSame(y.name,z)));
+  const j=await spApi('/search?'+new URLSearchParams({q:`track:${t} artist:${a}`,type:'track',limit:'5'}));
+  let h=(j.tracks&&j.tracks.items||[]).find(x=>okA(x)&&spSame(x.name,t));if(h)return h.uri;
+  // een album/EP: neem het eerste nummer (dat speelt de app ook af)
+  const k=await spApi('/search?'+new URLSearchParams({q:`album:${t} artist:${a}`,type:'album',limit:'5'}));
+  const al=(k.albums&&k.albums.items||[]).find(x=>okA(x)&&spSame(x.name,t));
+  if(al){const tr=await spApi(`/albums/${al.id}/tracks?limit=1`);if(tr.items&&tr.items[0])return tr.items[0].uri;}
+  return '-';}
+const spPl=()=>{try{return JSON.parse(localStorage.getItem('spl')||'null');}catch(e){return null;}};
+async function spPlaylist(){const o=spPl();if(o&&o.id)return o.id;let j;
+  const body=JSON.stringify({name:'Onderlaag – Bewaard',public:false,description:'Bewaarde nummers uit Onderlaag'});
+  try{j=await spApi('/me/playlists',{method:'POST',body});}
+  catch(e){const me=await spApi('/me');j=await spApi(`/users/${encodeURIComponent(me.id)}/playlists`,{method:'POST',body});}
+  localStorage.setItem('spl',JSON.stringify({id:j.id,url:j.external_urls&&j.external_urls.spotify||('https://open.spotify.com/playlist/'+j.id)}));return j.id;}
+async function spAdd(pl,uris){const body=JSON.stringify({uris});
+  try{return await spApi(`/playlists/${pl}/items`,{method:'POST',body});}
+  catch(e){if(e.status===404&&/not found/i.test(e.message)){localStorage.removeItem('spl');throw new Error('playlist niet gevonden, probeer opnieuw');}
+    return await spApi(`/playlists/${pl}/tracks`,{method:'POST',body});}}
+// alle bewaarde nummers die nog niet op Spotify gezet of gezocht zijn
+async function spSync(){if(SP.busy||!spTok()||!SP.id)return;SP.busy=true;
+  try{const m=spMap(),todo=ST.liked.filter(k=>!m[k]).map(byKey).filter(Boolean),add=[];
+    for(const r of todo){m[r.key]=await spFind(r);if(m[r.key]!=='-')add.push(m[r.key]);localStorage.setItem('spm',JSON.stringify(m));}
+    if(add.length){const pl=await spPlaylist();for(let i=0;i<add.length;i+=100)await spAdd(pl,add.slice(i,i+100));}
+    SP.msg=todo.length?`${add.length} van ${todo.length} nieuwe nummers op Spotify gevonden en toegevoegd.`:SP.msg;}
+  catch(e){SP.msg='Spotify: '+e.message;}
+  SP.busy=false;if(tab==='s'||tab==='b')render();}
+function spBox(){const t=spTok(),P=spPl(),m=spMap(),L=ST.liked,f=L.filter(k=>m[k]&&m[k]!=='-').length,nf=L.filter(k=>m[k]==='-').length;
+  if(!SP.id||!t)return `<div class="box"><b>Spotify-playlist</b><br>Zet je bewaarde nummers ook in een eigen Spotify-playlist. Eenmalig instellen:<br>
+  1. Ga op een computer naar developer.spotify.com, log in en kies "Create app".<br>
+  2. Naam en beschrijving: wat je wil (bv. Onderlaag). Bij "Redirect URI" plak je: <code style="word-break:break-all">${esc(spRedirect())}</code><br>
+  3. Vink "Web API" aan en bewaar. Kopieer de "Client ID" en plak die hieronder.<br>
+  <div class="form" style="margin-top:8px"><input id="spc" placeholder="Client ID" value="${esc(SP.id)}" aria-label="Spotify Client ID"><button class="go" id="spGo">Koppel</button></div>
+  ${SP.msg?`<small>${esc(SP.msg)}</small>`:''}</div>`;
+  return `<div class="box"><b>Spotify-playlist</b><br>${f} van ${L.length} bewaarde nummers staan op Spotify${nf?`, ${nf} staan er (nog) niet op`:''}.${SP.busy?'<br>Bezig met zoeken…':''}${SP.msg?`<br><small>${esc(SP.msg)}</small>`:''}
+  <div class="bar" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap">${P&&P.url?`<a class="chip" href="${esc(P.url)}" target="_blank" rel="noopener">Open playlist op Spotify ↗</a>`:''}<button class="chip" id="spS">Nu bijwerken</button><button class="chip" id="spR">Niet-gevonden opnieuw zoeken</button><button class="chip" id="spX">Ontkoppelen</button></div></div>`;}
+function spWire(){
+  if($('spGo'))$('spGo').onclick=()=>{SP.id=$('spc').value.trim();localStorage.setItem('spc',SP.id);if(SP.id)spLogin();};
+  if($('spS'))$('spS').onclick=()=>{SP.msg='';spSync();render();};
+  if($('spR'))$('spR').onclick=()=>{const m=spMap();for(const k in m)if(m[k]==='-')delete m[k];localStorage.setItem('spm',JSON.stringify(m));SP.msg='';spSync();render();};
+  if($('spX'))$('spX').onclick=()=>{['spt','spm'].forEach(k=>localStorage.removeItem(k));SP.msg='Ontkoppeld. Je playlist op Spotify blijft bestaan.';render();};}
 [['D','d'],['G','g'],['S','s'],['M','m'],['B','b']].forEach(x=>$('t'+x[0]).onclick=()=>go(x[1]));
+spInit();
 boot();
 </script></body></html>
