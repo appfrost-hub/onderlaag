@@ -134,7 +134,8 @@ def init_db():
     have = {r['name'] for r in c.execute('PRAGMA table_info(releases)')}
     for col, ddl in [('price_kind', "TEXT DEFAULT 'unknown'"), ('price', 'REAL DEFAULT 0'),
                      ('currency', "TEXT DEFAULT ''"), ('priced', 'INTEGER DEFAULT 0'),
-                     ('source', "TEXT DEFAULT 'bandcamp'"), ('embed', "TEXT DEFAULT ''")]:
+                     ('source', "TEXT DEFAULT 'bandcamp'"), ('embed', "TEXT DEFAULT ''"),
+                     ('stream', "TEXT DEFAULT ''"), ('stream_t', 'INTEGER DEFAULT 0')]:
         if col not in have:
             c.execute(f'ALTER TABLE releases ADD COLUMN {col} {ddl}')
     c.commit()
@@ -246,6 +247,22 @@ def parse_price(t):
     return 'unknown', 0.0, ''
 
 
+def bandcamp_stream(t):
+    """De mp3-link (128 kbps) van het eerste beluisterbare nummer. Daarmee speelt de app de muziek zelf af en kan
+    het beeld op de echte beat bewegen. Bandcamp geeft zo'n link maar een beperkte tijd: daarom ook stream_t."""
+    mm = re.search(r'data-tralbum="([^"]*)"', t)
+    if mm:
+        try:
+            for tr in json.loads(html.unescape(mm.group(1))).get('trackinfo') or []:
+                f = (tr.get('file') or {}).get('mp3-128')
+                if f and str(f).startswith('https://'):
+                    return str(f)
+        except Exception:
+            pass
+    mm = re.search(r'"mp3-128"\s*:\s*"(https:(?:\\?/){2}[^"\s]+)"', html.unescape(t))
+    return mm.group(1).replace('\\/', '/') if mm else ''
+
+
 def parse_release(t, url):
     m = metas(t)
     kind = rid = None
@@ -287,10 +304,12 @@ def parse_release(t, url):
             related.append(x)
     host = urlparse(url).netloc
     pk, pa, pc = parse_price(t)
+    stream = bandcamp_stream(t)
     return {'key': kind[0] + str(rid), 'id': rid, 'kind': kind, 'url': url, 'title': title.strip(),
             'artist': artist.strip(), 'label': label.strip(), 'label_url': f'https://{host}',
             'cover': m.get('og:image', ''), 'tags': tags[:10], 'date': date, 'fans': fans, 'related': related,
-            'price_kind': pk, 'price': pa, 'currency': pc, 'priced': int(time.time())}
+            'price_kind': pk, 'price': pa, 'currency': pc, 'priced': int(time.time()),
+            'stream': stream, 'stream_t': int(time.time()) if stream else 0}
 
 
 def label_items(t, base):
@@ -393,12 +412,12 @@ def save_light(it, tags):
 
 
 def save_release(r, added=None):
-    run('''INSERT OR REPLACE INTO releases(key,id,kind,url,title,artist,label,label_url,cover,tags,date,fans,price_kind,price,currency,priced,source,embed,added)
-           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, COALESCE(?, (SELECT added FROM releases WHERE key=?), ?))''',
+    run('''INSERT OR REPLACE INTO releases(key,id,kind,url,title,artist,label,label_url,cover,tags,date,fans,price_kind,price,currency,priced,source,embed,stream,stream_t,added)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, COALESCE(?, (SELECT added FROM releases WHERE key=?), ?))''',
         (r['key'], r['id'], r['kind'], r['url'], r['title'], r['artist'], r['label'], r['label_url'],
          r['cover'], json.dumps(r['tags']), r['date'], r['fans'], r.get('price_kind', 'unknown'),
          r.get('price', 0) or 0, r.get('currency', ''), r.get('priced', 0) or 0,
-         r.get('source', 'bandcamp'), r.get('embed', ''),
+         r.get('source', 'bandcamp'), r.get('embed', ''), r.get('stream', '') or '', r.get('stream_t', 0) or 0,
          added, r['key'], int(time.time())))
 
 
@@ -498,7 +517,8 @@ def do_audius(task):
             'tags': tags[:8], 'date': str(d.get('release_date') or '')[:10], 'fans': -1,
             'price_kind': 'free' if d.get('is_downloadable') else 'unknown', 'price': 0, 'currency': '',
             'priced': int(time.time()), 'source': 'audius',
-            'embed': f'https://audius.co/embed/track/{tid}?flavor=card'})
+            'embed': f'https://audius.co/embed/track/{tid}?flavor=card',
+            'stream': f'{audius_host()}/v1/tracks/{tid}/stream?app_name=onderlaag', 'stream_t': 0})
         n += 1
     return f'Audius "{term}": {n} nummers'
 

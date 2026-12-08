@@ -39,9 +39,9 @@ input{flex:1;width:100%}
 .card{background:var(--bg);border:2px solid var(--ink);border-radius:0;overflow:hidden;touch-action:pan-y;user-select:none;position:relative}
 .vwrap{position:relative;aspect-ratio:4/3;overflow:hidden;background:var(--ink);border-bottom:2px solid var(--ink)}
 .vwrap img,.vwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.vwrap img{object-fit:cover;pointer-events:none}.vwrap canvas{cursor:grab;touch-action:none}
-.vctl{display:flex;gap:6px;align-items:center;padding:7px 12px 0}.vctl button{background:none;border:2px solid var(--ink);padding:4px 8px;font-size:.75rem;flex:none}.vctl button.on{background:var(--acc)}
+.vctl{display:flex;gap:6px;align-items:center;padding:2px 12px 0}.vctl button{background:none;border:2px solid var(--ink);padding:4px 8px;font-size:.75rem;flex:none}.vctl button.on{background:var(--acc)}
 .tagbox{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;max-height:34vh;overflow:auto}.opt:disabled{opacity:.45}.bar.sel select{flex:1;min-width:0}
-.vs{flex:1;display:flex;gap:8px;align-items:center;min-width:0}.vs small{font-family:var(--mono);font-size:.62rem;text-transform:uppercase}.vs input{padding:0;border:0;background:none;accent-color:var(--ink)}
+.vs{flex:1;display:flex;gap:8px;align-items:center;min-width:0}.vs input{flex:1}
 .info{padding:10px 12px}.info h2{margin:0;font-family:var(--disp);font-weight:900;font-size:1.75rem;letter-spacing:-.05em;line-height:1}
 .info p{margin:5px 0 8px;font-family:var(--mono);font-size:.72rem;text-transform:uppercase;color:var(--ink)}
 .lnk{background:none;border:0;padding:0;color:inherit;text-decoration:none;font:inherit;text-align:left;text-transform:inherit;letter-spacing:inherit}
@@ -59,7 +59,7 @@ iframe{border:0;border-top:2px solid var(--ink);width:100%;height:120px;display:
 /* Ontdek: alles past op het scherm, zonder scrollbalk; het beeld bovenaan krimpt mee */
 main:has(#card) #view{overflow:hidden;gap:10px}
 main:has(#card) .card{flex:1;min-height:0;display:flex;flex-direction:column}
-main:has(#card) .vwrap{aspect-ratio:auto;flex:1 1 0;min-height:0;max-height:62vw}
+main:has(#card) .vwrap{aspect-ratio:auto;flex:1 1 0;min-height:0}
 /* de speler (afspelen en spoelen) mag nooit wegvallen: eerst krimpt het beeld, dan de tekst */
 main:has(#card) .info{padding:8px 12px;flex:0 1 auto;min-height:0;overflow:hidden}main:has(#card) .info h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}main:has(#card) .info p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}main:has(#card) .tags{flex-wrap:nowrap;overflow:hidden}main:has(#card) .tags>*{flex:none}main:has(#card) .info p{margin:4px 0 7px}
 main:has(#card) .card iframe{flex:none}main:has(#card) .btns{margin-top:0}
@@ -86,6 +86,20 @@ main:has(#card) .card iframe{flex:none}main:has(#card) .btns{margin-top:0}
 .box b:first-child{font-family:var(--disp);font-weight:900;font-size:1.15rem;letter-spacing:-.03em}
 .ai{display:flex;flex-direction:column;gap:6px;font-size:.82rem;color:var(--muted)}.ai div{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .form{display:flex;gap:8px}.grp{margin:4px 0 -6px;font-family:var(--mono);font-size:.68rem;font-weight:700;text-transform:uppercase}
+/* eigen speler */
+#plbox{flex:none}
+.pl{display:flex;gap:10px;align-items:center;padding:8px 12px 6px;border-top:2px solid var(--ink)}
+.pp{width:46px;height:46px;flex:none;background:var(--ink);color:var(--acc);border:0;border-radius:0;font-size:1rem;font-weight:800}
+.pmid{flex:1;min-width:0}
+.pinfo{display:flex;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:.6rem;text-transform:uppercase;white-space:nowrap}
+.pinfo .lnk{text-decoration:underline;text-underline-offset:2px}
+/* schuifbalken: groot genoeg om met je duim te pakken */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;margin:0;padding:0;border:0;background:transparent;touch-action:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;background:var(--acc);border:2px solid var(--ink);border-radius:0}
+input[type=range]::-moz-range-track{height:6px;background:var(--ink)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;background:var(--acc);border:2px solid var(--ink);border-radius:0}
+.vs .lnk{font-family:var(--mono);font-size:.62rem;text-transform:uppercase;padding:8px 2px}
 /* valuta en totaal */
 .cursel{display:flex;gap:10px;align-items:center;justify-content:space-between;border:2px solid var(--ink);padding:6px 6px 6px 10px}
 .cursel span{font-family:var(--mono);font-size:.7rem;font-weight:700;text-transform:uppercase}.cursel select{flex:0 1 210px}
@@ -171,7 +185,7 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-uniform vec2 R;uniform float T,B,E,MIX,ZM,SW;uniform vec4 S;uniform vec2 SC,OFF;
+uniform vec2 R;uniform float T,B,E,MIX,ZM,SW;uniform vec4 S,FX;uniform vec2 SC,OFF;
 float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+17.;a*=.5;}return s;}
@@ -222,13 +236,65 @@ vec3 s5(vec2 p){vec2 q=p*4.+vec2(T*.1,0.);vec2 i=floor(q),f=fract(q);float d1=9.
  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y));vec2 o=.5+.45*sin(T*.5+6.2832*vec2(h21(i+g),h21(i+g+9.7)));float d=length(g+o-f);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}
  float e=d2-d1;vec3 c=mix(vec3(1.,.55,.05),vec3(.9,.8,.1),d1)*(.45+.9*smoothstep(0.,.15,e));
  c=mix(c,pal(d1+T*.05,P3)*1.6,smoothstep(.12,0.,e)*(.6+B));return c;}
-vec3 sc(int k,vec2 p){if(k==0)return s0(p);if(k==1)return s1(p);if(k==2)return s2(p);if(k==3)return s3(p);if(k==4)return s4(p);return s5(p);}
-void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;vec2 p=uv/ZM+OFF;float hl=0.;
+/* 6: plasma */
+vec3 s6(vec2 p){float k=3.+S.w*4.;float v=sin(p.x*k+T)+sin(p.y*k*1.1+T*1.3)+sin((p.x+p.y)*k*.7+T*.7)+sin(length(p)*k*1.6-T*1.5);
+ return pal(v*.22+T*.04,P3)*(.75+.6*B);}
+/* 7: tunnel */
+vec3 s7(vec2 p){float r=length(p)+.001,a=atan(p.y,p.x);vec2 u=vec2(a/3.1416*(3.+floor(S.w*4.)),.35/r+T*.6);
+ float ch=step(.5,fract(u.x))*step(.5,fract(u.y))+step(fract(u.x),.5)*step(fract(u.y),.5);
+ vec3 c=mix(pal(u.y*.15+T*.03,P3),pal(u.y*.15+.5,P3)*.25,ch);return c*smoothstep(0.,.35,r)*(1.+B*.8);}
+/* 8: op-art moiré */
+vec3 s8(vec2 p){vec2 a=.35*vec2(sin(T*.31),cos(T*.23)),b=.35*vec2(cos(T*.27),sin(T*.19));float f=30.+10.*S.w-8.*B;
+ float v=sin(length(p-a)*f)*sin(length(p-b)*f);float m=smoothstep(-.08,.08,v);
+ return mix(vec3(.04),mix(vec3(.95,.94,.9),pal(length(p)*.4+T*.05,P3),.35+.4*B),m);}
+/* 9: honingraat met golven */
+vec3 s9(vec2 p){vec2 q=p*5.;vec2 r=vec2(1.,1.732),h=r*.5;vec2 a=mod(q,r)-h,b=mod(q-h,r)-h;vec2 g=dot(a,a)<dot(b,b)?a:b;vec2 id=q-g;
+ float d=length(id)*.25;float w=.5+.5*sin(d*4.-T*2.5+B*2.);float e=.5-max(abs(g.x),dot(abs(g),normalize(vec2(1.,1.732))));
+ vec3 c=pal(d*.3+w*.3+T*.03,P3)*w;return mix(vec3(.02),c*(1.+B),smoothstep(0.,.06,e));}
+/* 10: sterrenregen */
+vec3 s10(vec2 p){vec3 c=vec3(0.);for(int i=0;i<4;i++){float fi=float(i);float z=fract(T*.12+fi*.25);float sc=mix(18.,1.5,z);
+ vec2 q=p*sc+fi*7.3;vec2 id=floor(q),f=fract(q)-.5;float h=h21(id+fi);vec2 o=vec2(h,fract(h*13.7))-.5;
+ float d=length(f-o*.8);c+=pal(h+T*.02,P3)*smoothstep(.06*(1.+B),.0,d)*smoothstep(0.,.3,z)*smoothstep(1.,.8,z)*2.;}
+ return c+vec3(.02,.0,.05);}
+/* 11: lavabollen */
+vec3 s11(vec2 p){float f=0.;for(int i=0;i<6;i++){float fi=float(i);vec2 c=.55*vec2(sin(T*.4*(.6+fi*.13)+fi*2.1),cos(T*.33*(.7+fi*.11)+fi*1.3));
+ f+=(.025+.012*B)/dot(p-c,p-c);}
+ vec3 c=pal(f*.15+T*.03,P3);return mix(vec3(.03,0.,.06),c,smoothstep(.9,1.1,f))+vec3(1.)*smoothstep(1.,1.05,f)*smoothstep(1.2,1.05,f)*.6;}
+/* 12: hypnose-spiraal */
+vec3 s12(vec2 p){float r=length(p)+.001,a=atan(p.y,p.x);float arms=2.+floor(S.w*4.);float v=sin(a*arms+log(r)*(7.+3.*S.y)-T*2.5-B*1.5);
+ return mix(vec3(.03),pal(r*.6+T*.05,P3),smoothstep(-.2,.2,v))*smoothstep(0.,.08,r);}
+/* 13: mandala */
+vec3 s13(vec2 p){float r=length(p),a=atan(p.y,p.x);float k=6.+2.*floor(S.w*4.);a=abs(mod(a,6.2832/k)-3.1416/k);
+ vec2 q=r*vec2(cos(a),sin(a));float v=fbm(q*4.+vec2(-T*.25,0.))+.5*sin(r*14.-T*1.5);
+ return pal(v*.6+r*.4+T*.03,P3)*(.35+.9*smoothstep(.3,.9,v))*(1.+B*.6);}
+/* 14: waterlicht */
+vec3 s14(vec2 p){vec2 q=mod(p*6.2832*.8,6.2832)-250.;vec2 i=q;float c=1.,t=T*.35+23.;
+ for(int n=0;n<5;n++){float t2=t*(1.-3.5/(float(n)+1.));i=q+vec2(cos(t2-i.x)+sin(t2+i.y),sin(t2-i.y)+cos(t2+i.x));
+  c+=1./length(vec2(q.x/(sin(i.x+t2)/.005),q.y/(cos(i.y+t2)/.005)));}
+ c/=5.;c=1.17-pow(c,1.4);float v=pow(abs(c),8.);
+ return clamp(pal(.55+p.y*.2+T*.02,P3)*.35+vec3(v)*(.8+B),0.,1.5);}
+/* 15: retro-landschap met zon */
+vec3 s15(vec2 p){vec3 sky=mix(pal(.8,P3)*.3,vec3(.05,0.,.12),clamp(p.y*1.5,0.,1.));vec3 c=sky;float hz=-.08;
+ vec2 sp=p-vec2(0.,.12);float sr=length(sp);if(sr<.32){float st=step(.5,fract((p.y+.2)*14.-T*.3))+step(.15,p.y);c=mix(vec3(1.,.85,.2),vec3(1.,.2,.5),(.32-sp.y-.2)*1.5)*min(st,1.)*(1.+B*.5);}
+ if(p.y<hz){float d=hz-p.y;float z=.25/d;float x=p.x*z;float gx=abs(fract(x*2.)-.5),gz=abs(fract(z*1.2-T*1.5)-.5);
+  float g=smoothstep(.06*z,.0,min(gx,gz)*1.);c=vec3(.04,0.,.08)+pal(.85,P3)*g*(1.2+B)*smoothstep(0.,.05,d);}
+ return c;}
+vec3 sc(int k,vec2 p){if(k==0)return s0(p);if(k==1)return s1(p);if(k==2)return s2(p);if(k==3)return s3(p);if(k==4)return s4(p);if(k==5)return s5(p);
+ if(k==6)return s6(p);if(k==7)return s7(p);if(k==8)return s8(p);if(k==9)return s9(p);if(k==10)return s10(p);if(k==11)return s11(p);if(k==12)return s12(p);if(k==13)return s13(p);if(k==14)return s14(p);return s15(p);}
+vec3 hue(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
+void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;
+ if(FX.w>0.)uv=floor(uv*FX.w)/FX.w;                       // pixels
+ if(FX.x>.5&&FX.x<1.5)uv.x=abs(uv.x);                      // spiegelen
+ else if(FX.x>1.5&&FX.x<2.5)uv=abs(uv);                    // vier kanten
+ else if(FX.x>2.5){float a=atan(uv.y,uv.x),l=length(uv);a=abs(mod(a,1.0472)-.5236);uv=l*vec2(cos(a),sin(a));}   // caleidoscoop
+ vec2 p=uv/ZM+OFF;float hl=0.;
  p+=SW*.05*vec2(sin(p.y*7.+T*3.),cos(p.x*7.+T*3.));
  p/=1.+.06*B;
  vec3 a=sc(int(SC.x+.5),p),b=sc(int(SC.y+.5),p);
  float n=fbm(p*2.5+T*.1);float m=smoothstep(n-.15,n+.15,MIX*1.3-.15);
  vec3 c=mix(a,b,m)+hl;c*=.6+.7*E+.25*B;
+ if(FX.y!=0.)c=hue(c,T*FX.y+B*.6*sign(FX.y));               // kleuren draaien mee
+ if(FX.z>0.)c=floor(c*FX.z+.5)/FX.z;                         // posterkleuren
  gl_FragColor=vec4(c,1.);}`;
 const VZ={amt:+(localStorage.getItem('va')||80),paused:false,mic:false,bpm:+(localStorage.getItem('bpm')||124),an:null,ctx:null,stream:null,buf:null,E:.6,B:0,lowAvg:0,lastBeat:0,inst:null,taps:[]};
 function startViz(cv,key){
@@ -245,26 +311,35 @@ function startViz(cv,key){
   const U=n=>gl.getUniformLocation(pr,n);
   gl.uniform2f(U('R'),cv.width,cv.height);
   gl.uniform4f(U('S'),.6+hv(key,1)*.8,.6+hv(key,2)*.8,hv(key,3),hv(key,4));
-  const inst={sa:Math.floor(hv(key,6)*6),sb:0,mix:0,sT:0,t:hv(key,5)*100,ox:0,oy:0,zm:1,sw:0,drag:false,until:0,run:false,last:0};
-  inst.sb=(inst.sa+1+Math.floor(hv(key,7)*4))%6;
+  const NS=16;const inst={sa:Math.floor(hv(key,6)*NS),fx:[0,0,0,0],sb:0,mix:0,sT:0,t:hv(key,5)*100,ox:0,oy:0,zm:1,sw:0,drag:false,until:0,run:false,last:0};
+  inst.sb=(inst.sa+1+Math.floor(hv(key,7)*(NS-1)))%NS;
+  // effecten bovenop de scène: spiegelen/caleidoscoop, kleuren draaien, posterkleuren, pixels; wisselen bij elke overgang
+  const pickFx=r=>{const m=r()<.45?0:Math.floor(r()*3)+1;return [m,r()<.5?0:(r()-.5)*1.2,r()<.8?0:3+Math.floor(r()*4),r()<.88?0:40+Math.floor(r()*60)];};
+  let seed=hv(key,8)*1e4;const rnd=()=>{seed=(seed*9301+49297)%233280;return seed/233280;};
+  inst.fx=pickFx(rnd);
   const draw=now=>{
     const dt=Math.min(.05,(now-inst.last)/1000||0.016);inst.last=now;
     let speed=1;
-    if(VZ.mic&&VZ.an){                      // echte muziek via de microfoon
-      VZ.an.getByteFrequencyData(VZ.buf);let lo=0,all=0;for(let i=0;i<VZ.buf.length;i++){all+=VZ.buf[i];if(i>=1&&i<=6)lo+=VZ.buf[i];}
-      lo/=6*255;all/=VZ.buf.length*255;VZ.E+=(Math.min(1,all*3.5)-VZ.E)*.15;
-      if(lo>VZ.lowAvg*1.3+.06&&now-VZ.lastBeat>220&&VZ.E>.08){VZ.B=1;VZ.lastBeat=now;}
+    const live=AU.real&&AU.an&&AU.el===AU.a&&!AU.a.paused;
+    if(live){                                // echte muziek uit onze eigen speler
+      VZ.an=AU.an;VZ.buf=AU.buf;VZ.an.getByteFrequencyData(VZ.buf);let lo=0,all=0;for(let i=0;i<VZ.buf.length;i++){all+=VZ.buf[i];if(i>=1&&i<=6)lo+=VZ.buf[i];}
+      lo/=6*255;all/=VZ.buf.length*255;
+      VZ.pk=Math.max(all,(VZ.pk||.05)*Math.exp(-dt*.15));       // zelfregelend: stille en luide nummers bewegen even sterk
+      VZ.E+=(Math.min(1,all/(VZ.pk+.01)*.9)-VZ.E)*.15;
+      if(lo>VZ.lowAvg*1.3+.05&&now-VZ.lastBeat>220&&all>.01){VZ.B=1;VZ.lastBeat=now;}
       VZ.lowAvg+=(lo-VZ.lowAvg)*.05;VZ.B*=Math.exp(-dt*7);
       speed=VZ.E<.05?.03:.25+VZ.E*2.2;      // stilte = (bijna) stilstand
+    }else if(AU.el&&AU.el.paused&&AU.key===key){   // eigen speler op pauze: rustig
+      VZ.B*=Math.exp(-dt*4);VZ.E+=(.45-VZ.E)*.05;speed=.35;
     }else{                                   // vaste maat (BPM)
       const ph=(now/1000*VZ.bpm/60)%1;VZ.B=Math.exp(-ph*4.5);VZ.E=.65;speed=1;
     }
     if(!VZ.paused){inst.t+=dt*speed*.9;inst.sT+=dt*speed;}
-    const L=14,H=9;                          // 9 s vast, 5 s zachte overgang naar het volgende beeld
-    if(inst.sT>L){inst.sT=0;inst.sa=inst.sb;inst.sb=(inst.sb+1+Math.floor(Math.random()*4))%6;}
+    const L=12,H=8;                          // 8 s vast, 4 s zachte overgang naar het volgende beeld
+    if(inst.sT>L){inst.sT=0;inst.sa=inst.sb;inst.sb=(inst.sb+1+Math.floor(Math.random()*(NS-1)))%NS;inst.fx=pickFx(Math.random);}
     if(!inst.force)inst.mix=inst.sT<H?0:(inst.sT-H)/(L-H);
     gl.uniform1f(U('T'),inst.t);gl.uniform1f(U('B'),VZ.paused?0:VZ.B);gl.uniform1f(U('E'),VZ.paused?.6:VZ.E);
-    gl.uniform1f(U('MIX'),inst.mix);gl.uniform2f(U('SC'),inst.sa,inst.sb);
+    gl.uniform1f(U('MIX'),inst.mix);gl.uniform2f(U('SC'),inst.sa,inst.sb);gl.uniform4f(U('FX'),inst.fx[0],inst.fx[1],inst.fx[2],inst.fx[3]);
     inst.sw*=Math.exp(-dt*2.5);if(!inst.drag){const k=Math.exp(-dt*.12);inst.ox*=k;inst.oy*=k;inst.zm=1+(inst.zm-1)*k;}   // blijft staan waar je het liet, driftt heel langzaam terug
     gl.uniform2f(U('OFF'),inst.ox,inst.oy);gl.uniform1f(U('ZM'),inst.zm);gl.uniform1f(U('SW'),inst.sw);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
@@ -297,22 +372,62 @@ function startViz(cv,key){
 function vizControls(){      // knoppen onder het beeld
   const vz=VZ.inst,card=$('card');if(!card)return;
   const op=()=>{const c=$('viz');if(c)c.style.opacity=VZ.amt/100;};op();
-  $('vA').oninput=e=>{VZ.amt=+e.target.value;localStorage.setItem('va',VZ.amt);op();if(vz)vz.kick();};
+  const set=v=>{VZ.amt=v;$('vA').value=v;localStorage.setItem('va',VZ.amt);op();if(vz)vz.kick();};
+  $('vA').oninput=e=>set(+e.target.value);
+  $('v0').onclick=()=>set(VZ.amt>0?0:50);$('v1').onclick=()=>set(VZ.amt<100?100:50);
 }
-let micTried=false;
-async function startMic(){      // luistert naar het geluid van dit tabblad (de muziek zelf), niet naar de microfoon
-  if(micTried||VZ.mic)return;micTried=true;
-  if(!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)||localStorage.getItem('audioNo')==='1')return;   // telefoon of eerder geweigerd: niet meer vragen
-  try{
-    const st=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'include'});
-    st.getVideoTracks().forEach(t=>t.stop());
-    if(!st.getAudioTracks().length){st.getTracks().forEach(t=>t.stop());return;}
-    VZ.stream=st;VZ.ctx=new (window.AudioContext||window.webkitAudioContext)();await VZ.ctx.resume();
-    const src=VZ.ctx.createMediaStreamSource(new MediaStream(st.getAudioTracks()));VZ.an=VZ.ctx.createAnalyser();VZ.an.fftSize=512;VZ.an.smoothingTimeConstant=.5;src.connect(VZ.an);
-    VZ.buf=new Uint8Array(VZ.an.frequencyBinCount);VZ.mic=true;st.getAudioTracks()[0].onended=()=>{VZ.mic=false;VZ.an=null;};if(VZ.inst)VZ.inst.kick();
-  }catch(e){VZ.mic=false;try{localStorage.setItem('audioNo','1')}catch(_){}}
+/* eigen speler: de app speelt de mp3 zelf af. Als de server het toelaat (CORS) luistert het beeld mee naar de
+   echte beat (WebAudio). Mag dat niet, dan speelt hij gewoon af en is de beat nagebootst. Lukt afspelen helemaal
+   niet (link verlopen), dan valt hij terug op de speler van Bandcamp zelf. Nooit een toestemmingsvraag. */
+const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+const AU={a:new Audio(),b:new Audio(),el:null,key:null,ctx:null,an:null,buf:null,real:false,want:false,unlocked:false,fail:{}};
+AU.a.crossOrigin='anonymous';AU.a.preload='auto';AU.b.preload='auto';
+const hasStream=r=>r&&r.stream&&!AU.fail[r.key]&&r.source!=='mixcloud';
+const fmtT=t=>!isFinite(t)?'0:00':Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+function auUnlock(){            // binnen een tik: iPhone laat daarna ook automatisch afspelen toe
+  if(AU.unlocked)return;AU.unlocked=true;
+  try{AU.ctx=new (window.AudioContext||window.webkitAudioContext)();const src=AU.ctx.createMediaElementSource(AU.a);
+    AU.an=AU.ctx.createAnalyser();AU.an.fftSize=512;AU.an.smoothingTimeConstant=.5;src.connect(AU.an);AU.an.connect(AU.ctx.destination);
+    AU.buf=new Uint8Array(AU.an.frequencyBinCount);}catch(e){AU.ctx=null;AU.an=null;}
+  const b=AU.b;if(!b.src||b.src===location.href)b.src=SILENT;b.muted=true;   // reserve-speler alvast vrijgeven, zonder geluid
+  b.play().then(()=>{if(AU.el!==b)b.pause();b.muted=false;}).catch(()=>{b.muted=false;});
 }
-document.addEventListener('pointerdown',startMic,{once:true});
+function auLoad(r){               // laadt het nummer van deze kaart (eerst met echte beat, anders zonder)
+  if(AU.key===r.key)return;
+  [AU.a,AU.b].forEach(el=>{el.pause();});
+  AU.key=r.key;AU.real=false;
+  const tryPlain=()=>{if(AU.key!==r.key)return;AU.el=AU.b;AU.real=false;AU.b.src=r.stream;AU.b.load();
+    AU.b.onerror=()=>{if(AU.key!==r.key)return;AU.fail[r.key]=1;AU.key=null;AU.el=null;if(cur&&cur.key===r.key&&tab==='d')playerArea();};
+    if(AU.want)AU.b.play().catch(()=>{});auUi();};
+  if(AU.an){AU.el=AU.a;AU.a.onerror=()=>{if(AU.key===r.key&&AU.el===AU.a)tryPlain();};AU.a.src=r.stream;AU.a.load();AU.real=true;
+    if(AU.want)AU.a.play().catch(()=>{});}
+  else tryPlain();
+  auUi();
+}
+function auToggle(){const first=!AU.unlocked;auUnlock();if(AU.ctx&&AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});
+  if(first&&AU.an&&cur&&hasStream(cur)){AU.want=true;AU.key=null;auLoad(cur);return;}   // eerste tik: opnieuw laden mét echte beat
+  if(!AU.el)return;if(AU.el.paused){AU.want=true;AU.el.play().catch(()=>{});}else{AU.want=false;AU.el.pause();}auUi();}
+function auUi(){const el=AU.el,pp=$('pp');if(!pp)return;
+  const playing=el&&!el.paused;pp.textContent=playing?'❚❚':'▶';pp.setAttribute('aria-label',playing?'Pauze':'Afspelen');
+  const d=el&&el.duration,t=el?el.currentTime:0;if($('ps')&&!AU.seeking)$('ps').value=d?Math.round(t/d*1000):0;
+  if($('pt'))$('pt').textContent=fmtT(t)+(d?' / '+fmtT(d):'');
+  if($('pb'))$('pb').textContent=AU.real?'● echte beat':'○ beat nagebootst';}
+[AU.a,AU.b].forEach(el=>['play','pause','timeupdate','loadedmetadata','ended'].forEach(ev=>el.addEventListener(ev,()=>{if(el===AU.el)auUi();})));
+function playerArea(){           // eigen speler, of de speler van het platform zelf
+  const box=$('plbox');if(!box||!cur)return;
+  if(hasStream(cur)&&!cur._embed){
+    box.innerHTML=`<div class="pl"><button class="pp" id="pp" aria-label="Afspelen">▶</button><div class="pmid"><input type="range" id="ps" min="0" max="1000" value="0" aria-label="Spoelen"><div class="pinfo"><span id="pt">0:00</span><span id="pb"></span><button class="lnk" id="pe">${esc(srcName(cur))}-speler</button></div></div></div>`;
+    auLoad(cur);
+    $('pp').onclick=auToggle;
+    const ps=$('ps');ps.oninput=()=>{AU.seeking=true;const el=AU.el;if(el&&el.duration)$('pt').textContent=fmtT(ps.value/1000*el.duration)+' / '+fmtT(el.duration);};
+    ps.onchange=()=>{AU.seeking=false;const el=AU.el;if(el&&el.duration)el.currentTime=ps.value/1000*el.duration;};
+    $('pe').onclick=()=>{cur._embed=true;if(AU.el){AU.want=false;AU.el.pause();}playerArea();};
+    auUi();
+  }else{
+    if(AU.el&&!AU.el.paused&&AU.key!==cur.key){AU.el.pause();}
+    box.innerHTML=`<iframe src="${esc(embedUrl(cur))}" title="Speler" seamless></iframe>`;
+  }
+}
 
 /* ontdekken: kiezen met variatie */
 const ELEC=/electr|idm|techno|house|break|jungle|drum.?(and|n|&).?bass|dnb|\bdub|downtempo|ambient|glitch|trip.?hop|synth|acid|\bbass|garage|footwork|trance|leftfield|minimal|rave|\bclub|dance|\bedm|darkwave|vaporwave|chiptune|\bebm|industrial|modular|sound design|abstract|lo-?fi beats|electronica|grime|dubstep|uk bass/;
@@ -419,23 +534,23 @@ function discover(v){
     if(ai)loadInfo(filter.v,0);return;}
   const links=artistsOf(cur).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ');
   v.innerHTML=`${bar}${ai}<div class="card" id="card"><div class="vwrap" id="vw" style="${coverCss(cur)}"><img src="${esc(cur.cover)}" alt="Albumcover" onerror="this.remove()"><canvas id="viz" width="360" height="270" role="img" aria-label="Visuele animatie, sleep om te bewegen en knijp om te zoomen"></canvas></div>
-  <div class="vctl"><label class="vs"><small>cover</small><input type="range" id="vA" min="0" max="100" value="${VZ.amt}" aria-label="Hoeveel trippy"><small>trippy</small></label></div>
+  <div class="vctl"><div class="vs"><button class="lnk" id="v0">cover</button><input type="range" id="vA" min="0" max="100" value="${VZ.amt}" aria-label="Hoeveel trippy"><button class="lnk" id="v1">trippy</button></div></div>
   <div class="stamp l" id="stL">LIKE</div><div class="stamp s" id="stS">SKIP</div>
   <div class="info"><h2><a class="lnk" href="${esc(cur.url)}" data-open="${esc(cur.url)}" title="Open de pagina op ${srcName(cur)}">${esc(cur.title)}</a></h2>
   <p>${links}${cur.label?` · <button class="lnk" data-l="${esc(cur.label)}">${esc(cur.label)}</button>`:''}</p>
   <div class="tags">${badge(cur)}${isNew(cur)?'<span class="new">nieuw</span>':''}${SRC[cur.source]?`<span>${SRC[cur.source]}${cur.source==='mixcloud'?' · mix':''}</span>`:''}${cur.tags.slice(0,4).map(t=>`<button class="tg" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
-  <iframe src="${esc(embedUrl(cur))}" title="Speler" seamless></iframe></div>
+  <div id="plbox"></div></div>
   <div class="btns"><button class="round s" id="bS" aria-label="Skip">✕ Skip</button><button class="round l" id="bL" aria-label="Bewaar">♥ Bewaar</button><button class="round c ${inCart(cur.key)?'on':''}" id="bC">${inCart(cur.key)?'✓ Mand':'+ Mand'}</button></div>`;
   wire();$('bS').onclick=()=>next();$('bL').onclick=()=>openSheet(cur);
   $('bC').onclick=()=>{toggleCart(cur.key);$('bC').textContent=inCart(cur.key)?'✓ Mand':'+ Mand';$('bC').classList.toggle('on',inCart(cur.key));};
   const c=$('card');let x0=null,dx=0;
   const thr=()=>Math.max(150,c.offsetWidth*.42);      // je moet een stuk verder swipen voordat het telt
-  c.onpointerdown=e=>{if(e.target.closest('iframe,a,button,input,.vwrap'))return;x0=e.clientX;c.setPointerCapture(e.pointerId);};
+  c.onpointerdown=e=>{if(e.target.closest('iframe,a,button,input,.vwrap,.pl'))return;x0=e.clientX;c.setPointerCapture(e.pointerId);};
   c.onpointermove=e=>{if(x0===null)return;dx=e.clientX-x0;c.style.transform=`translateX(${dx}px) rotate(${dx/25}deg)`;$('stL').style.opacity=Math.max(0,dx/thr());$('stS').style.opacity=Math.max(0,-dx/thr());};
   c.onpointerup=()=>{if(x0===null)return;x0=null;const d=dx,T=thr();dx=0;
     c.style.transform='';$('stL').style.opacity=0;$('stS').style.opacity=0;
     if(d>T)openSheet(cur);else if(d<-T)next();};
-  startViz($('viz'),cur.key);vizControls();
+  playerArea();startViz($('viz'),cur.key);vizControls();
   if(ai)loadInfo(filter.v,0);
 }
 /* artiestinfo uit MusicBrainz: andere labels en medewerkers */
