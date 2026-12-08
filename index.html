@@ -498,7 +498,7 @@ function auUnlock(){            // binnen een tik: iPhone laat daarna ook automa
     if(AU.det.resume)AU.det.resume().catch(()=>{});
     AU.det.onstatechange=detCheck;setInterval(detCheck,1500);}catch(e){}
   // iPhone (iOS 16.4+): de audiosessie zegt zelf wanneer een gesprek of Siri ons onderbreekt, en wanneer dat voorbij is
-  try{const as=navigator.audioSession;if(as){as.type='playback';as.addEventListener('statechange',detCheck);}}catch(e){}
+  try{const as=navigator.audioSession;if(as){as.type='playback';as.addEventListener('statechange',detCheck);}dlog('geluid vrijgegeven'+(as?'':' (geen audioSession)'));}catch(e){}
   // Geen WebAudio meer: muziek die via WebAudio loopt, valt op veel gsm's stil zodra het scherm vergrendelt of je
   // de app verlaat. We spelen gewoon af; het beeld volgt het tempo dat de zoeker gemeten heeft (bpm/beat0).
   const b=AU.b;if(!b.src||b.src===location.href)b.src=SILENT;b.muted=true;   // reserve-speler alvast vrijgeven, zonder geluid
@@ -549,33 +549,43 @@ function autoNext(listened,full){const prev=AU.r;if(prev&&listened){heardAdd(pre
   if(AU.key)markSeen(AU.key);cur=x;remember(x);AU.want=true;
   if(tab==='d')render();else{auLoad(x);npUi();}}
 [AU.a,AU.b].forEach(el=>el.addEventListener('ended',()=>{if(el!==AU.el||el.src===SILENT)return;autoNext(true,true);}));
+// Logboek van wat de gsm met het geluid doet (Bronnen > Geluid-logboek): zo zien we op een echte iPhone wat er
+// gebeurt bij bellen, Siri en CarPlay. Blijft bewaard (laatste 80 regels), alleen op dit toestel.
+const DLOG=(()=>{try{return JSON.parse(localStorage.getItem('dlog')||'[]');}catch(e){return [];}})();
+const sesSt=()=>{const as=navigator.audioSession;return `${as?'sessie '+as.state+', ':''}${AU.det?'ctx '+AU.det.state+', ':''}${document.hidden?'app weg':'app open'}${AU.el?(AU.el.paused?', gepauzeerd':', speelt'):''}`;};
+function dlog(m){DLOG.push(new Date().toTimeString().slice(0,8)+' '+m+' ['+sesSt()+']');if(DLOG.length>80)DLOG.splice(0,DLOG.length-80);
+  try{localStorage.setItem('dlog',JSON.stringify(DLOG));}catch(e){}}
 // Gepauzeerd door de gsm zelf (telefoongesprek, Siri, wekker...): niet meteen herstarten (dan speelt de muziek door
-// het gesprek), maar wel zodra het gesprek voorbij is. Dat merken we aan een stille WebAudio-context (AU.det, er loopt
-// geen muziek door) die tijdens een gesprek 'interrupted' wordt, of aan het terugkeren naar de app.
-[AU.a,AU.b].forEach(el=>el.addEventListener('pause',()=>{if(el!==AU.el||el.ended||el.src===SILENT||!AU.want)return;
+// het gesprek), maar wel zodra de onderbreking voorbij is.
+[AU.a,AU.b].forEach(el=>el.addEventListener('pause',()=>{if(el!==AU.el||el.ended||el.src===SILENT)return;
   if(performance.now()-(AU.tp||0)<800)return;      // pauze door de app zelf (ander nummer laden)
-  AU.want=false;AU.sys=true;AU.sysT=performance.now();}));
-// gesprek bezig? Tijdens een gesprek staat de context op 'interrupted' (iPhone) of blijft zijn klok stilstaan.
+  if(!AU.want){dlog('pauze (door jou)');return;}
+  AU.want=false;AU.sys=true;AU.sysT=performance.now();dlog('pauze door de gsm');}));
+[AU.a,AU.b].forEach(el=>el.addEventListener('play',()=>{if(el===AU.el&&el.src!==SILENT)dlog('speelt');}));
+// Is er een onderbreking (gesprek, Siri)? De audiosessie (iOS 16.4+) of de stille context AU.det staat dan op 'interrupted'.
 const asBusy=()=>{const as=navigator.audioSession;return !!(as&&as.state==='interrupted');};
-function detCheck(){const as=navigator.audioSession,now=performance.now();
-  if(as&&as.state){                       // betrouwbaarste bron, als de gsm ze heeft
-    if(as.state==='interrupted'){AU.call=true;AU.asI=true;return;}
-    if(AU.asI){AU.asI=false;AU.call=false;resumeSys(800);return;}}
-  const d=AU.det;if(!d)return;const st=d.state,t=d.currentTime;
-  const frozen=AU.dt!=null&&t===AU.dt&&now-AU.dn>1200&&st!=='running';AU.dt=t;AU.dn=now;
-  if(st==='interrupted'||(AU.sys&&frozen)){AU.call=true;
-    // na een gesprek of Siri zet de iPhone de context niet altijd vanzelf terug: zelf proberen (lukt pas als het gesprek voorbij is)
-    if(d.resume&&!asBusy()&&now-(AU.rt||0)>2500){AU.rt=now;d.resume().then(()=>{if(d.state==='running')detCheck();}).catch(()=>{});}
+const isInt=()=>asBusy()||!!(AU.det&&AU.det.state==='interrupted');
+function detCheck(ev){const now=performance.now(),d=AU.det,busy=isInt();
+  if(ev&&ev.type==='statechange')dlog('verandering: '+(ev.target===d?'context':'sessie'));
+  if(busy&&!AU.call){AU.call=true;dlog('onderbreking begint');
+    // speelt de muziek nog (bv. zelf bellen), dan zetten wij ze stil
+    if(AU.el&&!AU.el.paused&&AU.want){AU.tp=now;AU.el.pause();AU.want=false;AU.sys=true;AU.sysT=now;dlog('muziek stilgezet voor de onderbreking');}}
+  if(busy){
+    // de iPhone zet de context na een gesprek niet altijd zelf terug: zelf proberen (lukt pas als het gesprek voorbij is)
+    if(d&&d.state==='interrupted'&&d.resume&&!asBusy()&&now-(AU.rt||0)>2500){AU.rt=now;d.resume().then(()=>{if(d.state==='running')detCheck();}).catch(()=>{});}
     return;}
-  if(st==='suspended'&&d.resume)d.resume().catch(()=>{});
-  if(AU.call&&st==='running'){AU.call=false;resumeSys(1000);}}
-// muziek terug aanzetten; lukt het niet meteen, nog twee keer proberen (en anders blijft een tik op ▶ of het vergrendelscherm werken)
-function resumeSys(ms,n=0){setTimeout(()=>{if(!AU.sys||AU.call||asBusy()||!AU.el||!AU.el.paused)return;
-  const el=AU.el;AU.want=true;el.play().then(()=>{AU.sys=false;auUi();}).catch(()=>{AU.want=false;if(n<2)resumeSys(1500,n+1);});},ms);}
-// terug in de app: dan belt er niemand meer via de app heen; context opnieuw starten en verder spelen
-document.addEventListener('visibilitychange',()=>{if(document.hidden||!AU.sys||asBusy())return;
-  AU.call=false;AU.asI=false;const d=AU.det;if(d&&d.state!=='running'&&d.resume)d.resume().catch(()=>{});resumeSys(700);});
-window.addEventListener('pageshow',()=>{if(AU.sys&&!asBusy()){AU.call=false;resumeSys(700);}});
+  if(AU.call){AU.call=false;dlog('onderbreking voorbij');resumeSys(900);return;}
+  if(d&&d.state==='suspended'&&d.resume)d.resume().catch(()=>{});}
+// muziek terug aanzetten; lukt het niet meteen, nog drie keer proberen (en anders blijft een tik op de afspeelknop of het vergrendelscherm werken)
+function resumeSys(ms,n=0){setTimeout(()=>{if(!AU.sys||!AU.el||!AU.el.paused)return;
+  if(isInt()&&!(n>0&&!document.hidden)){dlog('nog bezig, niet hervatten');return;}
+  const el=AU.el;AU.want=true;AU.tp=0;
+  el.play().then(()=>{AU.sys=false;dlog('hervat');auUi();}).catch(e=>{AU.want=false;dlog('hervatten mislukt: '+(e&&e.name||e));if(n<3)resumeSys(1500,n+1);});},ms);}
+// terug in de app: dan is het gesprek voorbij; context opnieuw starten en verder spelen
+function back(why){dlog(why);if(!AU.sys)return;const d=AU.det;if(d&&d.state!=='running'&&d.resume)d.resume().catch(()=>{});
+  AU.call=false;resumeSys(700,1);}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){dlog('app naar achtergrond');detCheck();}else back('app terug open');});
+window.addEventListener('pageshow',()=>back('pagina terug'));
 // bediening op het vergrendelscherm en in het meldingencentrum
 function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
   try{navigator.mediaSession.metadata=new MediaMetadata({title:r.title||'',artist:r.artist||'',album:r.label||'Onderlaag',
@@ -1121,14 +1131,20 @@ function cartView(v){
   v.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>buy([byKey(b.dataset.b).url]));
   v.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{toggleCart(b.dataset.x);render();});
 }
+function dlogBox(){return `<details class="box"><summary><b>Geluid-logboek</b> (bij problemen met bellen of Siri)</summary>
+  <p class="note" style="text-align:left">Wat de gsm met het geluid deed. Probeer te bellen of Siri te gebruiken, kom dan hier terug en tik op Kopiëren; plak het in je bericht aan Claude.</p>
+  <pre id="dl" style="white-space:pre-wrap;font-size:.62rem;max-height:40vh;overflow:auto;margin:6px 0">${esc(DLOG.slice(-60).join('\n')||'Nog niets.')}</pre>
+  <div class="bar" style="justify-content:flex-start;gap:6px"><button class="chip" id="dlc">Kopiëren</button><button class="chip" id="dlx">Wissen</button></div></details>`;}
+function dlogWire(){if($('dlc'))$('dlc').onclick=()=>{const t=DLOG.join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{$('dlc').textContent='Gekopieerd ✓';}).catch(()=>{const r=document.createRange();r.selectNodeContents($('dl'));const s=getSelection();s.removeAllRanges();s.addRange(r);});};
+  if($('dlx'))$('dlx').onclick=()=>{DLOG.length=0;localStorage.removeItem('dlog');render();};}
 function sources(v){
-  if(MODE==='static'){v.innerHTML=`<div class="box"><b>${R.length} releases</b><br>Deze versie wordt elke 6 uur automatisch bijgewerkt en zoekt telkens dieper. Laatste update: ${when(GEN)}.</div>${curSel('cs')}`;wireCur('cs');return;}
+  if(MODE==='static'){v.innerHTML=`<div class="box"><b>${R.length} releases</b><br>Deze versie wordt elke 6 uur automatisch bijgewerkt en zoekt telkens dieper. Laatste update: ${when(GEN)}.</div>${curSel('cs')}${dlogBox()}`;wireCur('cs');dlogWire();return;}
   const s=STATS,fr=R.filter(isFree).length,ia=R.filter(r=>r.source==='archive').length,nl=new Set(R.map(r=>lc(r.label))).size;
   v.innerHTML=`<div class="box"><b>${R.length} releases in je database</b><br>${nl} verschillende labels · ${ia} van Internet Archive<br>${fr} gratis of naam je prijs<br>${s?`${s.pending} in de wachtrij · ${s.labels} labels gevolgd · ${s.errors} mislukt<br>Laatst gezocht: ${when(s.last_crawl)}${s.last_error?`<br><small>Laatste fout: ${esc(s.last_error)}</small>`:''}`:'Even laden…'}</div>
   <div class="box">De zoeker volgt je labels en kijkt elke 12 uur of er nieuwe releases zijn. Prijzen controleert hij elke week opnieuw. Via MusicBrainz zoekt hij waar artiesten nog meer uitbrachten en met wie ze samenwerken, en uit de netlabels van Internet Archive komt gratis muziek.</div>
   <label class="box" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="el" style="width:auto;flex:none" ${ELONLY?'checked':''}> Alleen elektronische muziek tonen</label>
   <div class="form"><input id="su" placeholder="Bandcamp-link, of: artist: Naam / label: Naam" aria-label="Toevoegen"><button class="go" id="sg">Toevoegen</button></div>
-  <p class="note" id="sm">${esc(MSG)}</p>${curSel('cs')}`;wireCur('cs');
+  <p class="note" id="sm">${esc(MSG)}</p>${curSel('cs')}${dlogBox()}`;wireCur('cs');dlogWire();
   $('el').onchange=e=>{ELONLY=e.target.checked;localStorage.setItem('el',ELONLY?'1':'0');if(cur&&!visible(cur))cur=null;};
   $('sg').onclick=async()=>{const t=$('su').value.trim();
     try{const m=t.match(/^(artist|label)\s*:\s*(.+)$/i);
