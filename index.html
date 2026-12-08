@@ -469,6 +469,8 @@ function auUnlock(){            // binnen een tik: iPhone laat daarna ook automa
     const o=AU.det.createOscillator(),g=AU.det.createGain();g.gain.value=0.00001;o.frequency.value=20;o.connect(g);g.connect(AU.det.destination);o.start();
     if(AU.det.resume)AU.det.resume().catch(()=>{});
     AU.det.onstatechange=detCheck;setInterval(detCheck,1500);}catch(e){}
+  // iPhone (iOS 16.4+): de audiosessie zegt zelf wanneer een gesprek of Siri ons onderbreekt, en wanneer dat voorbij is
+  try{const as=navigator.audioSession;if(as){as.type='playback';as.addEventListener('statechange',detCheck);}}catch(e){}
   // Geen WebAudio meer: muziek die via WebAudio loopt, valt op veel gsm's stil zodra het scherm vergrendelt of je
   // de app verlaat. We spelen gewoon af; het beeld volgt het tempo dat de zoeker gemeten heeft (bpm/beat0).
   const b=AU.b;if(!b.src||b.src===location.href)b.src=SILENT;b.muted=true;   // reserve-speler alvast vrijgeven, zonder geluid
@@ -523,13 +525,26 @@ function autoNext(listened,full){const prev=AU.r;if(prev&&listened){heardAdd(pre
   if(performance.now()-(AU.tp||0)<800)return;      // pauze door de app zelf (ander nummer laden)
   AU.want=false;AU.sys=true;AU.sysT=performance.now();}));
 // gesprek bezig? Tijdens een gesprek staat de context op 'interrupted' (iPhone) of blijft zijn klok stilstaan.
-function detCheck(){const d=AU.det;if(!d)return;const st=d.state,t=d.currentTime,now=performance.now();
+const asBusy=()=>{const as=navigator.audioSession;return !!(as&&as.state==='interrupted');};
+function detCheck(){const as=navigator.audioSession,now=performance.now();
+  if(as&&as.state){                       // betrouwbaarste bron, als de gsm ze heeft
+    if(as.state==='interrupted'){AU.call=true;AU.asI=true;return;}
+    if(AU.asI){AU.asI=false;AU.call=false;resumeSys(800);return;}}
+  const d=AU.det;if(!d)return;const st=d.state,t=d.currentTime;
   const frozen=AU.dt!=null&&t===AU.dt&&now-AU.dn>1200&&st!=='running';AU.dt=t;AU.dn=now;
-  if(st==='interrupted'||(AU.sys&&frozen)){AU.call=true;return;}
+  if(st==='interrupted'||(AU.sys&&frozen)){AU.call=true;
+    // na een gesprek of Siri zet de iPhone de context niet altijd vanzelf terug: zelf proberen (lukt pas als het gesprek voorbij is)
+    if(d.resume&&!asBusy()&&now-(AU.rt||0)>2500){AU.rt=now;d.resume().then(()=>{if(d.state==='running')detCheck();}).catch(()=>{});}
+    return;}
   if(st==='suspended'&&d.resume)d.resume().catch(()=>{});
   if(AU.call&&st==='running'){AU.call=false;resumeSys(1000);}}
-function resumeSys(ms){setTimeout(()=>{if(AU.sys&&!AU.call&&AU.el&&AU.el.paused){AU.sys=false;AU.want=true;AU.el.play().catch(()=>{});}},ms);}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&AU.sys)resumeSys(700);});
+// muziek terug aanzetten; lukt het niet meteen, nog twee keer proberen (en anders blijft een tik op ▶ of het vergrendelscherm werken)
+function resumeSys(ms,n=0){setTimeout(()=>{if(!AU.sys||AU.call||asBusy()||!AU.el||!AU.el.paused)return;
+  const el=AU.el;AU.want=true;el.play().then(()=>{AU.sys=false;auUi();}).catch(()=>{AU.want=false;if(n<2)resumeSys(1500,n+1);});},ms);}
+// terug in de app: dan belt er niemand meer via de app heen; context opnieuw starten en verder spelen
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!AU.sys||asBusy())return;
+  AU.call=false;AU.asI=false;const d=AU.det;if(d&&d.state!=='running'&&d.resume)d.resume().catch(()=>{});resumeSys(700);});
+window.addEventListener('pageshow',()=>{if(AU.sys&&!asBusy()){AU.call=false;resumeSys(700);}});
 // bediening op het vergrendelscherm en in het meldingencentrum
 function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
   try{navigator.mediaSession.metadata=new MediaMetadata({title:r.title||'',artist:r.artist||'',album:r.label||'Onderlaag',
