@@ -90,6 +90,8 @@ main:has(#card) .card iframe{flex:none}main:has(#card) .btns{margin-top:0}
 /* knoppen op het beeld */
 /* eigen speler */
 #plbox{flex:none}
+.why{display:block;width:100%;margin-top:6px;padding:0;border:0;background:none;color:var(--muted);font-family:var(--mono);font-size:.62rem;text-transform:uppercase;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.why b{color:var(--ink)}
+.why2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;color:var(--muted);font-family:var(--mono);font-size:.6rem;text-transform:uppercase;line-height:1.3;margin-top:2px}
 .nopl{font-family:var(--mono);font-size:.66rem;text-transform:uppercase;justify-content:space-between;min-height:58px}.nopl .lnk{white-space:nowrap}
 .pl{display:flex;gap:10px;align-items:center;padding:8px 12px 6px;border-top:2px solid var(--ink)}
 .pp{width:46px;height:46px;flex:none;background:var(--ink);color:var(--acc);border:0;border-radius:0;font-size:1rem;font-weight:800}
@@ -125,7 +127,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;background:var(--acc)
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let MODE='api',R=[],GEN=0,ST={liked:[],seen:[],cart:[],heard:[]},SEEN=new Set(),tab='d',cur=null,filter=null,showSeen=false,STATS=null,MSG='';
+let MODE='api',R=[],GEN=0,ST={liked:[],seen:[],cart:[],heard:[],later:[],fb:{},recHist:[]},SEEN=new Set(),tab='d',cur=null,filter=null,showSeen=false,STATS=null,MSG='';
 let priceF=+(localStorage.getItem('pf')||0),GF=localStorage.getItem('gf')||'';
 // tempo-filter: [van, tot] in BPM of null. Dubbel of half tempo telt mee (drum & bass van 174 staat soms als 87).
 let BF=null;try{BF=JSON.parse(localStorage.getItem('bf')||'null');}catch(e){}
@@ -137,10 +139,12 @@ let saveT=null;
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>{
   if(MODE==='api')fetch('api/state',{method:'POST',headers:HDR,body:JSON.stringify(ST)}).catch(()=>{});
   else try{localStorage.setItem('st',JSON.stringify(ST))}catch(e){}},300);}
-const byKey=k=>R.find(r=>r.key===k);
+let KM=null,KR=null,KN=0;
+const byKey=k=>{if(KR!==R||KN!==R.length){KM=new Map(R.map(r=>[r.key,r]));KR=R;KN=R.length;}return KM.get(k);};
 const lc=s=>String(s||'').toLowerCase();
 const artistsOf=r=>r.source==='archive'?r.artist.split(',').map(x=>x.trim()).filter(Boolean):[r.artist];
-const prep=r=>{r.tags=r.tags||[];if(!r.price_kind)r.price_kind='unknown';r._h=lc([r.title,r.artist,r.label,r.tags.join(' ')].join(' '));r._e=ELEC.test(lc(r.tags.join(' | ')));r._x=offGenre(r);r._d=r.tags.some(t=>DANCE.test(lc(t)));r._m=r.source==='mixcloud'||isMix(r);};
+const prep=r=>{r.tags=r.tags||[];if(!r.price_kind)r.price_kind='unknown';r._h=lc([r.title,r.artist,r.label,r.tags.join(' ')].join(' '));r._e=ELEC.test(lc(r.tags.join(' | ')));r._x=offGenre(r);r._d=r.tags.some(t=>DANCE.test(lc(t)));r._m=r.source==='mixcloud'||isMix(r);
+  r._f=null;try{const f=typeof r.feat==='string'&&r.feat.length>2?JSON.parse(r.feat):null;if(f&&f.length===5)r._f=f;}catch(e){}};
 /* prijzen */
 /* valuta: alles omrekenen naar de munt die je kiest (Bronnen of Mand). Koersen van de ECB via data.json of de zoeker;
    lukt dat niet, dan deze ingebouwde benadering (1 EUR = x). */
@@ -507,11 +511,11 @@ function npUi(){listUi();const np=$('np');if(!np)return;const el=AU.el,r=AU.r;  
 [AU.a,AU.b].forEach(el=>['play','pause','timeupdate','loadedmetadata','ended'].forEach(ev=>el.addEventListener(ev,()=>{if(el===AU.el)auUi();})));
 // nummer gedaan: meteen het volgende (ook met vergrendelde gsm), altijd eentje dat zelf kan spelen
 // Het nummer telt als "beluisterd" (komt in Bewaard onder Beluisterd), zodat je achteraf nog kan kiezen wat je ermee doet.
-function autoNext(listened){const prev=AU.r;if(prev&&listened)heardAdd(prev.key);
-  const x=choose(pool().filter(r=>hasStream(r)&&r.key!==AU.key),true,prev);if(!x)return;
+function autoNext(listened,full){const prev=AU.r;if(prev&&listened){heardAdd(prev.key);fbTrack(prev.key,full?REC_W.seed.full:REC_W.seed.part);}
+  const ap=pool().filter(r=>hasStream(r)&&r.key!==AU.key),x=recNext(ap,prev)||choose(ap,true,prev);if(!x)return;
   if(AU.key)markSeen(AU.key);cur=x;remember(x);AU.want=true;
   if(tab==='d')render();else{auLoad(x);npUi();}}
-[AU.a,AU.b].forEach(el=>el.addEventListener('ended',()=>{if(el!==AU.el||el.src===SILENT)return;autoNext(true);}));
+[AU.a,AU.b].forEach(el=>el.addEventListener('ended',()=>{if(el!==AU.el||el.src===SILENT)return;autoNext(true,true);}));
 // Gepauzeerd door de gsm zelf (telefoongesprek, Siri, wekker...): niet meteen herstarten (dan speelt de muziek door
 // het gesprek), maar wel zodra het gesprek voorbij is. Dat merken we aan een stille WebAudio-context (AU.det, er loopt
 // geen muziek door) die tijdens een gesprek 'interrupted' wordt, of aan het terugkeren naar de app.
@@ -536,7 +540,7 @@ function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
   h('nexttrack',()=>autoNext(!!(AU.el&&AU.el.currentTime>=30)));
   h('previoustrack',prevTrack);}
 // terug: na 5 seconden eerst naar het begin van dit nummer, anders het vorige nummer
-function prevTrack(){const el=AU.el;if(el&&el.currentTime>5){el.currentTime=0;if(el.paused){AU.want=true;el.play().catch(()=>{});}return;}
+function prevTrack(){const el=AU.el;if(el&&el.currentTime>5){if(AU.key)fbTrack(AU.key,REC_W.seed.replay);el.currentTime=0;if(el.paused){AU.want=true;el.play().catch(()=>{});}return;}
   let r=null;while(AU.hist.length&&!r){const k=AU.hist.pop();const x=byKey(k);if(x&&hasStream(x))r=x;}
   if(!r){if(el){el.currentTime=0;}return;}
   const back=AU.hist.slice();cur=r;AU.want=true;
@@ -584,7 +588,7 @@ function match(r){
   if(filter.k==='t'){const ts=filter.tags||[filter.v];return filter.all?ts.every(t=>r.tags.includes(t)):ts.some(t=>r.tags.includes(t));}
   return r._h.includes(v);
 }
-const pool=()=>R.filter(r=>visible(r)&&(showSeen||!SEEN.has(r.key))&&priceOk(r)&&bpmOk(r)&&(!GF||r.tags.includes(GF))&&match(r));
+const pool=()=>R.filter(r=>visible(r)&&(showSeen||!SEEN.has(r.key))&&priceOk(r)&&bpmOk(r)&&(!GF||r.tags.includes(GF))&&match(r)&&!recBlocked(r));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 let WAIT=0;                       // aantal nummers dat bij deze filters nog op een afspeellink wacht
 const GENERIC=new Set(['electronic','electronica','experimental','dance','instrumental','alternative','beats','underground','club','music']);
@@ -611,6 +615,179 @@ function choose(p,mustPlay,like){
   g[lab].forEach(r=>{const s=r.tags.filter(t=>!rt.includes(t)).length+(artistsOf(r).every(a=>!ra.includes(lc(a)))?3:0)+(r.fans<20?2:0)+Math.random()*2;if(s>bs){bs=s;best=r;}});
   return best;
 }
+/* ===== aanbevelingen ("Aanbevolen voor jou") =====
+   Opgebouwd uit losse stukken: 1) kenmerken en index  2) profiel (wat je goed en slecht vindt)  3) gelijkenis
+   4) ontdekscore (underground voorrang)  5) variatie in artiesten en labels  6) feedback  7) geschiedenis  8) uitleg.
+   Alle gewichten staan in REC_W: daar bijregelen, niet in de code zelf. */
+const REC_W={
+  sim:{tags:.55,audio:.15,bpm:.12,scene:.18},   // waaruit "lijkt op" bestaat (ontbreekt iets, dan tellen de andere zwaarder)
+  bpmSigma:6,                 // tempo: binnen ±6 bpm telt als hetzelfde (dubbel/half tempo ook)
+  audioScale:.15,             // hoe snel klankkenmerken (energie, dichtheid, puls...) uit elkaar lopen
+  knn:5,                      // vergelijk met de 5 meest gelijkende nummers uit je profiel
+  negW:.5,                    // hoe zwaar "niet mijn smaak" en snelle skips doorwegen
+  disc:{obscure:.35,smallLabel:.25,newArtist:.25,niche:.15},   // ontdekscore: populariteit is geen kwaliteit
+  seed:{liked:1,cart:.8,later:.7,ctx:3,more:1.5,full:.4,part:.2,replay:.5,less:-.6,notTaste:-1,skip:-.3,dropped:-.4},
+  hist:{hours:48,per:.25,max:.6},  // artiest net nog aanbevolen: tijdelijk minder
+  heavy:{per:.12,max:.4},          // artiest al veel bewaard: minder, zodat je nieuwe namen hoort
+  lessArtist:{mult:.35,days:21},   // "minder van deze artiest": weegt eerst zwaar, na 3 weken bijna niet meer
+  modes:{
+    familiar:{name:'Vertrouwd',lam:.15,perArtist:2,floor:.35,noise:.02,heavy:.5},
+    balanced:{name:'Gebalanceerd',lam:.35,perArtist:1,floor:.25,noise:.05,heavy:1},
+    explore:{name:'Avontuurlijk',lam:.55,perArtist:1,floor:.12,noise:.12,heavy:1.5}},
+  batch:20,perLabel:3,mmr:.25,     // per reeks: max 3 van één label, en niet te veel van hetzelfde na elkaar
+  minSeeds:3,                      // pas aanbevelen vanaf 3 bewaarde of goed beluisterde nummers
+  random:.2,                       // 1 op 5 kaarten blijft een vrije ontdekking (de gewone keuze)
+};
+const REC={q:[],why:{},mode:REC_W.modes[localStorage.getItem('rm')]?localStorage.getItem('rm'):'balanced',ix:null};
+const nowS=()=>Date.now()/1000;
+const recGenL=l=>!l||/internet archive|netlabels/.test(l);
+const fbA=()=>{ST.fb=ST.fb||{};return ST.fb.a=ST.fb.a||{};};
+const fbT=()=>{ST.fb=ST.fb||{};return ST.fb.t=ST.fb.t||{};};
+const artKey=r=>lc(artistsOf(r)[0]||r.artist);
+const recBlocked=r=>{const a=fbA();return artistsOf(r).some(x=>a[lc(x)]&&a[lc(x)].never);};
+
+// 1) kenmerken en index: zeldzame tags wegen zwaarder (idf), labels die artiesten delen horen bij dezelfde scène
+// genretags tellen volledig, andere tags (steden, namen...) maar voor 40%
+const isGenreTag=t=>DANCE.test(t)||ELEC.test(t);
+function recToks(r){const o=[];r.tags.forEach(t=>{t=lc(t).trim();if(!t||GENERIC.has(t))return;const g=isGenreTag(t)?1:.4;o.push([t,g]);
+  const w=t.split(/[\s\-\/&]+/).filter(x=>x.length>2&&!GENERIC.has(x));if(w.length>1)w.forEach(x=>o.push([x,.5*g]));});return o;}
+function recIndex(){const V=R.filter(visible);
+  if(REC.ix&&REC.ix.R===R&&REC.ix.n===V.length&&REC.ix.el===ELONLY)return REC.ix;
+  const df={},lab={},a2l={};
+  V.forEach(r=>{new Set(recToks(r).map(x=>x[0])).forEach(t=>df[t]=(df[t]||0)+1);const l=lc(r.label);lab[l]=(lab[l]||0)+1;
+    artistsOf(r).forEach(a=>{(a2l[lc(a)]=a2l[lc(a)]||new Set()).add(l);});});
+  const N=V.length||1,idf={};let mx=0;for(const t in df){idf[t]=Math.log((N+1)/(df[t]+1))+.1;if(idf[t]>mx)mx=idf[t];}
+  const nb={};for(const a in a2l){const ls=[...a2l[a]].filter(l=>!recGenL(l));if(ls.length>1&&ls.length<12)ls.forEach(l=>{nb[l]=nb[l]||new Set();ls.forEach(m=>{if(m!==l)nb[l].add(m);});});}
+  REC.ix={R,n:V.length,el:ELONLY,idf,mx:mx||1,lab,nb,gen:(REC.ix?REC.ix.gen:0)+1};REC.q=[];return REC.ix;}
+function tagVec(r,ix){if(r._tg===ix.gen)return r._tv;const v={};let n=0;
+  recToks(r).forEach(([t,w])=>{v[t]=(v[t]||0)+w*(ix.idf[t]||ix.mx);});for(const t in v)n+=v[t]*v[t];n=Math.sqrt(n)||1;for(const t in v)v[t]/=n;
+  r._tg=ix.gen;r._tv=v;return v;}
+function cosv(a,b){let s=0;for(const t in a)if(b[t])s+=a[t]*b[t];return s;}
+
+// 3) gelijkenis tussen twee nummers: genres/tags, klank, tempo en scène (label)
+function pairSim(c,s,ix){const W=REC_W.sim,p={};
+  if(c.tags.length&&s.tags.length)p.tags=cosv(tagVec(c,ix),tagVec(s,ix));
+  if(c._f&&s._f){let d=0;for(let i=0;i<5;i++)d+=(c._f[i]-s._f[i])**2;p.audio=Math.exp(-d/REC_W.audioScale);}
+  if(c.bpm>0&&s.bpm>0){const d=Math.min(...[s.bpm,s.bpm*2,s.bpm/2].map(x=>Math.abs(c.bpm-x)));p.bpm=Math.exp(-d*d/(2*REC_W.bpmSigma**2));}
+  const lc1=lc(c.label),ls=lc(s.label),sa=artistsOf(s).map(lc);
+  p.scene=artistsOf(c).some(a=>sa.includes(lc(a)))?.8:!recGenL(lc1)&&lc1===ls?1:ix.nb[lc1]&&ix.nb[lc1].has(ls)?.6:0;
+  let v=0,w=0;for(const k in p){v+=W[k]*p[k];w+=W[k];}
+  return {v:w?v/w:0,p};}
+
+// 2) profiel: bewaard, mand, later, feedback en wat je volledig of opnieuw beluisterde; ctx = wat er net speelde
+function recSeeds(ctx){const m=new Map(),W=REC_W.seed,add=(k,w)=>m.set(k,(m.get(k)||0)+w);
+  [...ST.liked].reverse().forEach(k=>add(k,W.liked));ST.cart.forEach(k=>add(k,W.cart));(ST.later||[]).forEach(k=>add(k,W.later));
+  const T=fbT();for(const k in T)add(k,T[k].w);if(ctx)add(ctx.key,W.ctx);
+  const pos=[],neg=[];m.forEach((w,k)=>{const r=byKey(k);if(r&&w)(w>0?pos:neg).push({r,w});});
+  pos.sort((a,b)=>b.w-a.w);neg.sort((a,b)=>a.w-b.w);return {pos:pos.slice(0,60),neg:neg.slice(0,40)};}
+function recReady(){return recSeeds(null).pos.length>=REC_W.minSeeds;}
+// bekende artiesten (al bewaard, in de mand, beluisterd) en hoe vaak ze al in je bewaarde lijst staan
+function recArtists(){const known=new Set(),heavy={},ah={},now=nowS(),H=REC_W.hist;
+  [...ST.liked,...ST.cart,...(ST.heard||[]),...(ST.later||[])].forEach(k=>{const r=byKey(k);if(r)artistsOf(r).forEach(a=>known.add(lc(a)));});
+  ST.liked.forEach(k=>{const r=byKey(k);if(r){const a=artKey(r);heavy[a]=(heavy[a]||0)+1;}});
+  (ST.recHist||[]).forEach(([k,a,t])=>{ah[a]=Math.min(H.max,(ah[a]||0)+H.per*Math.exp(-(now-t)/3600/H.hours));});
+  return {known,heavy,ah};}
+
+// 4) ontdekscore: weinig supporters, klein label, nieuwe artiest voor jou, zeldzame genres
+function recDisc(r,ix,A){const D=REC_W.disc,l=lc(r.label),n=ix.lab[l]||1;
+  const d={obscure:r.source==='archive'?.8:r.source==='audius'?.6:r.fans>=0?1/(1+r.fans/15):.6,
+    smallLabel:recGenL(l)?.7:Math.max(0,Math.min(1,1-Math.log10(n)/2.3)),
+    newArtist:artistsOf(r).some(a=>A.known.has(lc(a)))?0:1,
+    niche:r.tags.length?Math.min(1,r.tags.reduce((s,t)=>s+(ix.idf[lc(t)]||0),0)/r.tags.length/ix.mx):.5};
+  let v=0;for(const k in D)v+=D[k]*d[k];return {v,d};}
+
+// alles samen: (1-λ)·gelijkenis + λ·ontdekking − straffen (λ hangt af van de modus)
+function recScore(c,P,ix,A,M){const top=[];
+  for(const s of P.pos){if(s.r.key===c.key)continue;const x=pairSim(c,s.r,ix);x.s=s;top.push(x);}
+  if(!top.length)return null;top.sort((a,b)=>b.v-a.v);const K=top.slice(0,REC_W.knn);
+  // het best passende nummer telt het zwaarst, de volgende vier vullen aan
+  let sw=0,sv=0;K.forEach(x=>{sv+=x.v*x.s.w;sw+=x.s.w;});let sim=.6*K[0].v+.4*sv/sw,neg=0;
+  for(const n of P.neg){if(n.r.key===c.key){neg=1;break;}const x=pairSim(c,n.r,ix).v*Math.min(1,-n.w);if(x>neg)neg=x;}
+  sim-=REC_W.negW*neg;
+  const a=artKey(c),fa=fbA()[a],disc=recDisc(c,ix,A);
+  const pen=(A.ah[a]||0)+Math.min(REC_W.heavy.max,REC_W.heavy.per*(A.heavy[a]||0))*M.heavy;
+  const mult=fa&&fa.less?1-(1-REC_W.lessArtist.mult)*Math.exp(-(nowS()-fa.less)/86400/REC_W.lessArtist.days):1;
+  return {r:c,sim,disc:disc.v,dd:disc.d,pen,mult,best:K[0]};}
+
+// 5) rangschikken en een gevarieerde reeks kiezen (max per artiest en per label, MMR tegen herhaling)
+function recRank(p,ctx,n){const ix=recIndex(),P=recSeeds(ctx),M=REC_W.modes[REC.mode],A=recArtists();
+  if(P.pos.length<(ctx?1:REC_W.minSeeds))return [];
+  let L=[];for(const c of p){if(recBlocked(c))continue;const x=recScore(c,P,ix,A,M);if(x)L.push(x);}
+  let ts=L.reduce((m,x)=>Math.max(m,x.sim),0);L=L.filter(x=>x.sim>0&&x.sim>=M.floor*ts);
+  // gelijkenis eerst schalen (beste = 1), anders wint de ontdekscore altijd
+  L.forEach(x=>x.f=((1-M.lam)*x.sim/(ts||1)+M.lam*x.disc-x.pen)*x.mult+M.noise*Math.random());
+  L.sort((a,b)=>b.f-a.f);L=L.slice(0,Math.max(40,n*6));
+  const out=[],pa={},pl={};
+  while(out.length<n&&L.length){let bi=-1,bv=-1e9;
+    for(let i=0;i<L.length;i++){const x=L[i],a=artKey(x.r),l=lc(x.r.label);
+      if((pa[a]||0)>=M.perArtist||(!recGenL(l)&&(pl[l]||0)>=REC_W.perLabel))continue;
+      let red=0;for(const y of out){const t=cosv(tagVec(x.r,ix),tagVec(y.r,ix));if(t>red)red=t;}
+      const v=x.f-REC_W.mmr*red;if(v>bv){bv=v;bi=i;}}
+    if(bi<0)break;const x=L.splice(bi,1)[0];out.push(x);const a=artKey(x.r),l=lc(x.r.label);pa[a]=(pa[a]||0)+1;pl[l]=(pl[l]||0)+1;}
+  out.forEach(x=>REC.why[x.r.key]=recWhy(x,ctx));return out;}
+
+// 8) uitleg in één zin: waarom dit nummer
+function recWhy(x,ctx){const b=x.best,p=b.p,r=x.r,s=b.s.r,ix=REC.ix,R1=[];
+  const st=new Set(s.tags.map(lc)),sh=r.tags.map(lc).filter(t=>st.has(t)&&!GENERIC.has(t)&&isGenreTag(t)).sort((a,c)=>(ix.idf[c]||0)-(ix.idf[a]||0));
+  if(p.tags>.25&&sh.length)R1.push([p.tags,'samen '+sh.slice(0,2).join(' & ')]);
+  if(p.bpm>.75)R1.push([p.bpm*.9,`zelfde tempo (${Math.round(r.bpm)} bpm)`]);
+  if(p.audio>.7)R1.push([p.audio*.8,(p.tags||0)<.25?'klinkt gelijkaardig, ander genre':'zelfde energie en groove']);
+  if(p.scene>=1)R1.push([.85,'zelfde label']);else if(p.scene>=.8)R1.push([.8,'zelfde artiest']);else if(p.scene>0)R1.push([.6,'label uit dezelfde scène']);
+  R1.sort((a,c)=>c[0]-a[0]);
+  const d=x.dd,D=[];if(d.newArtist)D.push([.5,'nieuwe artiest voor jou']);
+  if(r.source==='bandcamp'&&(r.fans||0)<10)D.push([.7,r.fans?`maar ${r.fans} supporters`:'nog onontdekt']);
+  if(d.smallLabel>.75&&!recGenL(lc(r.label)))D.push([.6,'klein label']);
+  D.sort((a,c)=>c[0]-a[0]);
+  const lead=ctx&&s.key===ctx.key?'Past bij wat je net hoorde':`Lijkt op “${s.title}”`;
+  return `${lead}${R1.length?': '+R1.slice(0,2).map(z=>z[1]).join(', '):''}${D.length?' · '+D[0][1]:''}`;}
+
+// 7) geschiedenis: wat we aanbevolen hebben (voor de straf op recent aanbevolen artiesten)
+function recShown(r){ST.recHist=ST.recHist||[];ST.recHist.unshift([r.key,artKey(r),Math.round(nowS())]);if(ST.recHist.length>400)ST.recHist.length=400;save();}
+// volgende kaart: uit de reeks aanbevelingen; ctx = net afgelopen nummer (dan iets dat daarop aansluit)
+function recNext(p,ctx){if(!recReady()||(!ctx&&Math.random()<REC_W.random))return null;
+  const pl=p.filter(streamOk);if(!pl.length)return null;let x;
+  if(ctx)x=recRank(pl,ctx,1)[0];
+  else{const ok=new Set(pl.map(r=>r.key));REC.q=REC.q.filter(y=>ok.has(y.r.key)&&!SEEN.has(y.r.key)&&!recBlocked(y.r));
+    if(!REC.q.length)REC.q=recRank(pl,null,REC_W.batch);x=REC.q.shift();}
+  if(!x)return null;WAIT=0;recShown(x.r);return x.r;}
+
+// 6) feedback: alles wat je doet stuurt het profiel bij
+function fbTrack(k,w){const T=fbT(),o=T[k]||{w:0};o.w=Math.max(-2,Math.min(3,o.w+w));o.ts=Math.round(nowS());T[k]=o;
+  const ks=Object.keys(T);if(ks.length>800){ks.sort((a,b)=>T[a].ts-T[b].ts).slice(0,ks.length-800).forEach(x=>delete T[x]);}
+  REC.q=[];save();}
+function fbArtist(r,kind){const A=fbA();artistsOf(r).slice(0,1).forEach(a=>{a=lc(a);A[a]=A[a]||{};if(kind==='never')A[a].never=1;else A[a].less=Math.round(nowS());A[a].n=artistsOf(r)[0];});REC.q=[];save();}
+function laterToggle(k){ST.later=ST.later||[];ST.later=ST.later.includes(k)?ST.later.filter(x=>x!==k):[k,...ST.later];REC.q=[];save();}
+// snelle skip (< 15 s) = zacht nee
+function recSkip(r){if(!r||isLiked(r.key)||AU.key!==r.key||!AU.el)return;if(AU.el.currentTime<15)fbTrack(r.key,REC_W.seed.skip);}
+const RFB=[['more','Meer zoals dit','zoekt meer in deze richting'],['later','Bewaar voor later','komt in Bewaard onder Later'],
+  ['less','Minder zoals dit nummer',''],['taste','Niet mijn smaak','dit nummer en gelijkaardige zakken weg'],
+  ['aless','Minder van deze artiest','een paar weken minder vaak'],['never','Nooit deze artiest','tot je het terugzet in Bewaard']];
+function recSheet(r){const why=REC.why[r.key];
+  $('sb').innerHTML=`<h3 style="margin:0 0 2px">${esc(r.title)}</h3><p class="note" style="text-align:left;margin:0 0 6px">${esc(why||(recReady()?'Vrije ontdekking: gekozen voor variatie.':`Vrije ontdekking. Bewaar minstens ${REC_W.minSeeds} nummers, dan komen er aanbevelingen op jouw smaak.`))}</p>
+  ${RFB.map(([k,t,s])=>`<button class="opt${k==='later'&&(ST.later||[]).includes(r.key)?' main':''}" data-rf="${k}"><b>${k==='later'&&(ST.later||[]).includes(r.key)?'Uit Later halen':t}</b>${s?`<small>${s}</small>`:''}</button>`).join('')}
+  <div class="bar" style="margin-top:10px"><span class="note">Aanbevelingen:</span><span style="display:flex;gap:6px;flex-wrap:wrap">${modeChips()}</span></div>
+  <button class="opt" id="rfX"><b>Sluiten</b></button>`;
+  $('sheet').classList.add('open');
+  $('rfX').onclick=closeSheet;wireModes($('sb'),()=>recSheet(r));
+  $('sb').querySelectorAll('[data-rf]').forEach(b=>b.onclick=()=>{const k=b.dataset.rf,W=REC_W.seed,isCur=cur&&cur.key===r.key&&tab==='d';
+    if(k==='later'){laterToggle(r.key);return recSheet(r);}
+    if(k==='more')fbTrack(r.key,W.more);
+    if(k==='less')fbTrack(r.key,W.less);
+    if(k==='taste'){fbTrack(r.key,W.notTaste);heardDel(r.key);}
+    if(k==='aless')fbArtist(r,'less');
+    if(k==='never'){fbArtist(r,'never');heardDel(r.key);}
+    closeSheet();
+    if(k==='more'){if(!isCur)render();return;}
+    if(isCur)next();else render();});}
+const modeChips=()=>Object.keys(REC_W.modes).map(m=>`<button class="chip ${REC.mode===m?'on':''}" data-rm="${m}" aria-pressed="${REC.mode===m}">${REC_W.modes[m].name}</button>`).join('');
+function wireModes(el,after){el.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{REC.mode=b.dataset.rm;localStorage.setItem('rm',REC.mode);REC.q=[];after();});}
+// Bewaard: bovenaan een gevarieerde reeks aanbevelingen, met uitleg en feedback per nummer
+function recSection(){if(!recReady())return `<div class="box"><b>Aanbevolen voor jou</b><br><span class="note">Bewaar minstens ${REC_W.minSeeds} nummers (of luister ze helemaal uit), dan stellen we hier een gevarieerde reeks voor op jouw smaak.</span></div>`;
+  const p=R.filter(r=>visible(r)&&!SEEN.has(r.key)&&!isLiked(r.key)&&!inCart(r.key)&&streamOk(r));
+  if(!REC.list||REC.listMode!==REC.mode||REC.listR!==R||REC.list.some(x=>isLiked(x.r.key)||recBlocked(x.r))){REC.list=recRank(p,null,10);REC.listMode=REC.mode;REC.listR=R;}
+  return `<div class="bar"><span class="note"><b>Aanbevolen voor jou</b></span><button class="chip" id="rnew">Nieuwe reeks</button></div><div class="bar" style="justify-content:flex-start;gap:6px">${modeChips()}</div>`+
+    (REC.list.length?REC.list.map(x=>rowHtml(x.r,REC.why[x.r.key])).join(''):'<div class="empty">Nog niets gevonden dat past. Er komt elke paar uur nieuwe muziek bij.</div>');}
+
 function remember(r){
   RECENT.l.push(lc(r.label));RECENT.a.push(...artistsOf(r).map(lc));RECENT.t.push(...r.tags.slice(0,4));
   ['l','a','t'].forEach(k=>{if(RECENT[k].length>40)RECENT[k].splice(0,RECENT[k].length-40);});
@@ -618,8 +795,8 @@ function remember(r){
 function markSeen(k){if(!SEEN.has(k)){SEEN.add(k);ST.seen.push(k);save();}}
 function next(markCur,mustPlay){   // markCur: huidige kaart als "gezien" opslaan (skip of bewaard)
   AU.want=true;                     // een nieuw nummer start altijd vanzelf
-  if(cur&&markCur!==false)markSeen(cur.key);
-  cur=choose(pool(),mustPlay);if(cur)remember(cur);render();
+  if(cur&&markCur!==false){recSkip(cur);markSeen(cur.key);}
+  const p=pool();cur=recNext(p)||choose(p,mustPlay);if(cur)remember(cur);render();
 }
 function setFilter(f){
   filter=f;showSeen=false;tab='d';
@@ -697,10 +874,11 @@ function discover(v){
   <div class="stamp l" id="stL">LIKE</div><div class="stamp s" id="stS">SKIP</div>
   <div class="info"><h2>${esc(cur.title)}</h2>
   <p>${links}${cur.label?` · <button class="lnk" data-l="${esc(cur.label)}">${esc(cur.label)}</button>`:''}</p>
-  <div class="tags">${badge(cur)}${isNew(cur)?'<span class="new">nieuw</span>':''}${SRC[cur.source]?`<span>${SRC[cur.source]}${cur.source==='mixcloud'?' · mix':''}</span>`:''}${cur.tags.slice(0,10).map(t=>`<button class="tg" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
+  <div class="tags">${badge(cur)}${isNew(cur)?'<span class="new">nieuw</span>':''}${SRC[cur.source]?`<span>${SRC[cur.source]}${cur.source==='mixcloud'?' · mix':''}</span>`:''}${cur.tags.slice(0,10).map(t=>`<button class="tg" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+  <button class="why" id="why" aria-label="Waarom dit nummer, en feedback">${esc(REC.why[cur.key]?'Waarom: '+REC.why[cur.key]:'Vrije ontdekking')} <b>⋯</b></button></div>
   <div id="plbox"></div></div>
   <div class="btns"><button class="round s" id="bS" aria-label="Skip">✕ Skip</button><button class="round l" id="bL" aria-label="Bewaar">♥ Bewaar</button><button class="round c ${inCart(cur.key)?'on':''}" id="bC">${inCart(cur.key)?'✓ Mand':'+ Mand'}</button></div>`;
-  wire();$('bS').onclick=()=>next();$('bL').onclick=()=>openSheet(cur);
+  wire();$('bS').onclick=()=>next();$('why').onclick=()=>recSheet(cur);$('bL').onclick=()=>openSheet(cur);
   $('bC').onclick=()=>{toggleCart(cur.key);$('bC').textContent=inCart(cur.key)?'✓ Mand':'+ Mand';$('bC').classList.toggle('on',inCart(cur.key));};
   const c=$('card');let x0=null,dx=0;
   const thr=()=>Math.max(150,c.offsetWidth*.42);      // je moet een stuk verder swipen voordat het telt
@@ -785,13 +963,13 @@ function browseList(){
   else L.sort((a,b)=>b.added-a.added);
   return L;
 }
-function rowHtml(r){
+function rowHtml(r,why){
   const playing=AU.key===r.key&&AU.el&&!AU.el.paused,can=hasStream(r);
   return `<div class="rowwrap" data-k="${esc(r.key)}"><div class="row"><button class="cv" ${can?`data-play="${esc(r.key)}"`:'disabled'} aria-label="${playing?'Pauze':'Speel'} ${esc(r.title)}"><span style="display:block;width:100%;height:100%;${coverCss(r)}"></span>${can?`<i>${playing?'❚❚':'▶'}</i>`:''}</button>
   <div class="mid"><b><a class="lnk" href="${esc(r.url)}" data-open="${esc(r.url)}">${esc(r.title)}</a></b>
   <span class="sub">${artistsOf(r).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ')}${r.label?` · <button class="lnk" data-l="${esc(r.label)}">${esc(r.label)}</button>`:''}</span>
-  <span>${badge(r)} <small>${esc(r.tags.slice(0,3).join(' · '))}</small></span></div>
-  <div class="acts"><button class="hl ${isLiked(r.key)?'on':''}" data-like="${esc(r.key)}" aria-label="Bewaar" aria-pressed="${isLiked(r.key)}">♥</button><button class="${inCart(r.key)?'on':''}" data-cart="${esc(r.key)}" aria-pressed="${inCart(r.key)}">${inCart(r.key)?'✓':'+'} Mand</button></div></div></div>`;
+  <span>${badge(r)} <small>${esc(r.tags.slice(0,3).join(' · '))}</small></span>${why?`<small class="why2">${esc(why)}</small>`:''}</div>
+  <div class="acts">${why?`<button data-fb="${esc(r.key)}" aria-label="Feedback">⋯</button>`:''}<button class="hl ${isLiked(r.key)?'on':''}" data-like="${esc(r.key)}" aria-label="Bewaar" aria-pressed="${isLiked(r.key)}">♥</button><button class="${inCart(r.key)?'on':''}" data-cart="${esc(r.key)}" aria-pressed="${inCart(r.key)}">${inCart(r.key)?'✓':'+'} Mand</button></div></div></div>`;
 }
 let BL=[],io=null;
 function fillList(){
@@ -829,8 +1007,9 @@ function browse(v){
 
 /* algemene klikken: namen, titels, tags, speler en knoppen in lijsten */
 $('view').addEventListener('click',e=>{
-  const b=e.target.closest('[data-open],[data-a],[data-l],[data-t],[data-q],[data-play],[data-like],[data-cart]');if(!b)return;
+  const b=e.target.closest('[data-open],[data-a],[data-l],[data-t],[data-q],[data-play],[data-like],[data-cart],[data-fb]');if(!b)return;
   const d=b.dataset;
+  if(d.fb){const r=byKey(d.fb);if(r)recSheet(r);return;}
   if(d.open!==undefined){e.preventDefault();openPage(d.open);return;}
   if(d.play){const r=byKey(d.play);if(!r)return;auUnlock();if(AU.ctx&&AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});
     if(AU.key===r.key&&AU.el){if(AU.el.paused){AU.want=true;AU.el.play().catch(()=>{});}else{AU.want=false;AU.el.pause();}}
@@ -850,10 +1029,17 @@ function dl(name,text){const a=document.createElement('a');a.href=URL.createObje
 function saved(v){
   const L=ST.liked.map(byKey).filter(Boolean),H=(ST.heard||[]).map(byKey).filter(r=>r&&!isLiked(r.key));
   const row=(r,heard)=>`<div class="row">${coverDiv(r,46)}<div class="mid"><b><a class="lnk" href="${esc(r.url)}" data-open="${esc(r.url)}">${esc(r.title)}</a></b><span class="sub">${artistsOf(r).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ')} · <button class="lnk" data-l="${esc(r.label)}">${esc(r.label)}</button></span><span>${badge(r)}</span></div>${heard?`<button data-h="${esc(r.key)}" aria-label="Bewaar">♥</button>`:''}<button data-c="${esc(r.key)}" aria-label="Mand">${inCart(r.key)?'✓ Mand':'+ Mand'}</button><button data-${heard?'hx':'x'}="${esc(r.key)}" aria-label="Verwijder">✕</button></div>`;
-  v.innerHTML=(L.length?`<div class="bar"><span class="note">${L.length} bewaard</span><button class="chip" id="ex">Lijst downloaden</button></div>`+L.map(r=>row(r,false)).join(''):'<div class="empty">Nog niets bewaard.</div>')
-    +(H.length?`<div class="bar" style="margin-top:14px"><span class="note">Beluisterd, nog niet gekozen (${H.length})</span><button class="chip" id="hclr">Alles weg</button></div>`+H.map(r=>row(r,true)).join(''):'');
+  const LT=(ST.later||[]).map(byKey).filter(r=>r&&!isLiked(r.key)),BA=Object.entries(fbA()).filter(x=>x[1].never);
+  v.innerHTML=recSection()+'<div style="height:10px"></div>'
+    +(LT.length?`<div class="bar"><span class="note">Later beluisteren (${LT.length})</span></div>`+LT.map(r=>rowHtml(r).replace('<div class="acts">',`<div class="acts"><button data-lx="${esc(r.key)}" aria-label="Uit Later">✕</button>`)).join('')+'<div style="height:10px"></div>':'')
+    +(L.length?`<div class="bar"><span class="note">${L.length} bewaard</span><button class="chip" id="ex">Lijst downloaden</button></div>`+L.map(r=>row(r,false)).join(''):'<div class="empty">Nog niets bewaard.</div>')
+    +(H.length?`<div class="bar" style="margin-top:14px"><span class="note">Beluisterd, nog niet gekozen (${H.length})</span><button class="chip" id="hclr">Alles weg</button></div>`+H.map(r=>row(r,true)).join(''):'')
+    +(BA.length?`<div class="bar" style="margin-top:14px"><span class="note">Nooit aanbevelen (tik om terug te zetten)</span></div><div class="bar" style="justify-content:flex-start;flex-wrap:wrap;gap:6px">${BA.map(([k,o])=>`<button class="chip" data-unb="${esc(k)}">${esc(o.n||k)} ✕</button>`).join('')}</div>`:'');
+  wireModes(v,render);if($('rnew'))$('rnew').onclick=()=>{REC.list=null;render();};
+  v.querySelectorAll('[data-lx]').forEach(b=>b.onclick=()=>{laterToggle(b.dataset.lx);render();});
+  v.querySelectorAll('[data-unb]').forEach(b=>b.onclick=()=>{delete fbA()[b.dataset.unb];REC.q=[];REC.list=null;save();render();});
   v.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{ST.liked=ST.liked.filter(x=>x!==b.dataset.x);save();render();});
-  v.querySelectorAll('[data-hx]').forEach(b=>b.onclick=()=>{heardDel(b.dataset.hx);render();});
+  v.querySelectorAll('[data-hx]').forEach(b=>b.onclick=()=>{heardDel(b.dataset.hx);fbTrack(b.dataset.hx,REC_W.seed.dropped);render();});
   v.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{toggleLike(b.dataset.h);render();});
   v.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{toggleCart(b.dataset.c);render();});
   if($('hclr'))$('hclr').onclick=()=>{ST.heard=[];save();render();};
