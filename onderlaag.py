@@ -1221,7 +1221,7 @@ class Handler(SimpleHTTPRequestHandler):
         if p == '/api/releases':
             return self._json(releases_list())
         if p == '/api/state':
-            return self._json(json.loads(kv_get('state', '{"liked":[],"seen":[],"cart":[]}')))
+            return self._json(json.loads(kv_get('state', '{"liked":[],"seen":[],"cart":[],"heard":[]}')))
         if p == '/api/stats':
             return self._json(dict(stats(), rates=rates()))
         if p == '/api/artist':
@@ -1251,7 +1251,8 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             return self._json({'error': 'ongeldige invoer'}, 400)
         if p == '/api/state':
-            kv_set('state', json.dumps({'liked': list(body.get('liked', [])), 'seen': list(body.get('seen', [])), 'cart': list(body.get('cart', []))}))
+            kv_set('state', json.dumps({'liked': list(body.get('liked', [])), 'seen': list(body.get('seen', [])),
+                                        'cart': list(body.get('cart', [])), 'heard': list(body.get('heard', []))}))
             return self._json({'ok': True})
         if p == '/api/seed':
             n = norm(body.get('url', ''))
