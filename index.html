@@ -450,7 +450,7 @@ function vizControls(){      // knoppen onder het beeld
    echte beat (WebAudio). Mag dat niet, dan speelt hij gewoon af en is de beat nagebootst. Lukt afspelen helemaal
    niet (link verlopen), dan valt hij terug op de speler van Bandcamp zelf. Nooit een toestemmingsvraag. */
 const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
-const AU={a:new Audio(),b:new Audio(),el:null,key:null,ctx:null,an:null,buf:null,real:false,want:true,unlocked:false,fail:{},nocors:{}};
+const AU={a:new Audio(),b:new Audio(),el:null,key:null,ctx:null,an:null,buf:null,real:false,want:true,unlocked:false,fail:{},nocors:{},hist:[],sys:false,call:false,tp:0};
 AU.a.crossOrigin='anonymous';AU.a.preload='auto';AU.b.preload='auto';
 // werkt de afspeellink nog? Bandcamp zet de vervaldatum in de link (token=<tijd>_...), anders: een dag na ophalen
 const streamOk=r=>{if(!r||!r.stream||r.source==='mixcloud')return false;if(r.source==='audius'||r.source==='archive')return true;
@@ -460,6 +460,9 @@ const hasStream=r=>streamOk(r)&&!AU.fail[r.key];
 const fmtT=t=>!isFinite(t)?'0:00':Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 function auUnlock(){            // binnen een tik: iPhone laat daarna ook automatisch afspelen toe
   if(AU.unlocked)return;AU.unlocked=true;
+  try{const C=window.AudioContext||window.webkitAudioContext;AU.det=new C();if(AU.det.resume)AU.det.resume().catch(()=>{});
+    AU.det.onstatechange=()=>{const st=AU.det.state;if(st==='interrupted')AU.call=true;
+      else if(AU.call){AU.call=false;resumeSys(1200);if(st==='suspended'&&AU.det.resume)AU.det.resume().catch(()=>{});}};}catch(e){}
   // Geen WebAudio meer: muziek die via WebAudio loopt, valt op veel gsm's stil zodra het scherm vergrendelt of je
   // de app verlaat. We spelen gewoon af; het beeld volgt het tempo dat de zoeker gemeten heeft (bpm/beat0).
   const b=AU.b;if(!b.src||b.src===location.href)b.src=SILENT;b.muted=true;   // reserve-speler alvast vrijgeven, zonder geluid
@@ -467,6 +470,8 @@ function auUnlock(){            // binnen een tik: iPhone laat daarna ook automa
 }
 function auLoad(r){               // laadt het nummer van deze kaart (eerst met echte beat, anders zonder)
   if(AU.key===r.key)return;
+  if(AU.key&&AU.hist[AU.hist.length-1]!==AU.key){AU.hist.push(AU.key);if(AU.hist.length>50)AU.hist.shift();}   // voor de terugknop
+  AU.tp=performance.now();AU.sys=false;
   [AU.a,AU.b].forEach(el=>{el.pause();});
   AU.key=r.key;AU.r=r;AU.real=false;mediaSession(r);
   const tryPlain=()=>{if(AU.key!==r.key)return;AU.el=AU.b;AU.real=false;AU.b.src=r.stream;AU.b.load();
@@ -481,7 +486,7 @@ function auLoad(r){               // laadt het nummer van deze kaart (eerst met 
 }
 function auToggle(){const first=!AU.unlocked;auUnlock();if(AU.ctx&&AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});
   if(first&&AU.an&&cur&&hasStream(cur)){AU.want=true;AU.key=null;auLoad(cur);return;}   // eerste tik: opnieuw laden mét echte beat
-  if(!AU.el)return;if(AU.el.paused){AU.want=true;AU.el.play().catch(()=>{});}else{AU.want=false;AU.el.pause();}auUi();}
+  if(!AU.el)return;AU.sys=false;if(AU.el.paused){AU.want=true;AU.el.play().catch(()=>{});}else{AU.want=false;AU.el.pause();}auUi();}
 // eerste tik ergens in de app: geluid vrijgeven en het nummer van de kaart meteen starten
 document.addEventListener('pointerdown',e=>{if(AU.unlocked)return;if(e.target.closest('#pp,#np'))return;
   auUnlock();if(AU.ctx&&AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});
@@ -505,17 +510,30 @@ function autoNext(listened){const prev=AU.r;if(prev&&listened)heardAdd(prev.key)
   if(AU.key)markSeen(AU.key);cur=x;remember(x);AU.want=true;
   if(tab==='d')render();else{auLoad(x);npUi();}}
 [AU.a,AU.b].forEach(el=>el.addEventListener('ended',()=>{if(el!==AU.el||el.src===SILENT)return;autoNext(true);}));
-// Gepauzeerd door de gsm zelf (telefoongesprek, Siri, wekker...): NIET vanzelf herstarten, anders speelt de
-// muziek door het gesprek heen. Verder spelen kan met ▶ in de app of op het vergrendelscherm.
-[AU.a,AU.b].forEach(el=>el.addEventListener('pause',()=>{if(el===AU.el&&!el.ended&&el.src!==SILENT)AU.want=false;}));
+// Gepauzeerd door de gsm zelf (telefoongesprek, Siri, wekker...): niet meteen herstarten (dan speelt de muziek door
+// het gesprek), maar wel zodra het gesprek voorbij is. Dat merken we aan een stille WebAudio-context (AU.det, er loopt
+// geen muziek door) die tijdens een gesprek 'interrupted' wordt, of aan het terugkeren naar de app.
+[AU.a,AU.b].forEach(el=>el.addEventListener('pause',()=>{if(el!==AU.el||el.ended||el.src===SILENT||!AU.want)return;
+  if(performance.now()-(AU.tp||0)<800)return;      // pauze door de app zelf (ander nummer laden)
+  AU.want=false;AU.sys=true;}));
+function resumeSys(ms){setTimeout(()=>{if(AU.sys&&!AU.call&&AU.el&&AU.el.paused){AU.sys=false;AU.want=true;AU.el.play().catch(()=>{});}},ms);}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&AU.sys)resumeSys(700);});
 // bediening op het vergrendelscherm en in het meldingencentrum
 function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
   try{navigator.mediaSession.metadata=new MediaMetadata({title:r.title||'',artist:r.artist||'',album:r.label||'Onderlaag',
     artwork:r.cover?[{src:r.cover,sizes:'512x512'}]:[]});}catch(e){}
   const ms=navigator.mediaSession,h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){}};
-  h('play',()=>{AU.want=true;if(AU.el)AU.el.play().catch(()=>{});});
-  h('pause',()=>{AU.want=false;if(AU.el)AU.el.pause();});
-  h('nexttrack',()=>autoNext(!!(AU.el&&AU.el.currentTime>=30)));}
+  h('play',()=>{AU.want=true;AU.sys=false;if(AU.el)AU.el.play().catch(()=>{});});
+  h('pause',()=>{AU.want=false;AU.sys=false;if(AU.el)AU.el.pause();});
+  h('nexttrack',()=>autoNext(!!(AU.el&&AU.el.currentTime>=30)));
+  h('previoustrack',prevTrack);}
+// terug: na 5 seconden eerst naar het begin van dit nummer, anders het vorige nummer
+function prevTrack(){const el=AU.el;if(el&&el.currentTime>5){el.currentTime=0;if(el.paused){AU.want=true;el.play().catch(()=>{});}return;}
+  let r=null;while(AU.hist.length&&!r){const k=AU.hist.pop();const x=byKey(k);if(x&&hasStream(x))r=x;}
+  if(!r){if(el){el.currentTime=0;}return;}
+  const back=AU.hist.slice();cur=r;AU.want=true;
+  if(tab==='d')render();else{auLoad(r);npUi();}
+  AU.hist=back;}                    // auLoad zette het huidige nummer bovenaan; terug blijft terug
 function playerArea(){           // altijd onze eigen speler; zonder afspeellink: uitleg en een knop naar de pagina
   const box=$('plbox');if(!box||!cur)return;
   if(hasStream(cur)){
