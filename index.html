@@ -127,6 +127,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let MODE='api',R=[],GEN=0,ST={liked:[],seen:[],cart:[],heard:[]},SEEN=new Set(),tab='d',cur=null,filter=null,showSeen=false,STATS=null,MSG='';
 let priceF=+(localStorage.getItem('pf')||0),GF=localStorage.getItem('gf')||'';
+// tempo-filter: [van, tot] in BPM of null. Dubbel of half tempo telt mee (drum & bass van 174 staat soms als 87).
+let BF=null;try{BF=JSON.parse(localStorage.getItem('bf')||'null');}catch(e){}
 const RECENT={l:[],t:[],a:[]};           // wat je net gezien hebt, zodat we variëren
 const G={q:'',tag:'',sort:'new',n:40,play:null};
 const HDR={'X-Onderlaag':'1','Content-Type':'application/json'};
@@ -156,6 +158,26 @@ const inMine=r=>{const v=CUR?toCur(r.price,r.currency,CUR):null;return v==null?(
 const isFree=r=>r.price_kind==='free'||r.price_kind==='nyp';
 const sold=r=>r.price_kind==='soldout';
 const priceTxt=r=>r.source==='mixcloud'?'gratis luisteren':r.source==='audius'?(r.price_kind==='free'?'gratis download':'gratis luisteren'):r.price_kind==='free'?'gratis':r.price_kind==='nyp'?'naam je prijs':r.price_kind==='min'?'vanaf '+amt(r.price,r.currency):r.price_kind==='fixed'?amt(r.price,r.currency):sold(r)?'uitverkocht':'prijs onbekend';
+const bpmOk=r=>{if(!BF)return true;const b=r.bpm;if(!(b>0))return false;return [b,b*2,b/2].some(x=>x>=BF[0]-.5&&x<=BF[1]+.5);};
+const BPMS=[[null,'BPM'],[[60,99],'onder 100'],[[100,115],'100–115'],[[115,125],'115–125'],[[120,125],'120–125'],[[125,130],'125–130'],[[130,135],'130–135'],[[130,140],'130–140'],[[140,140],'140'],[[140,150],'140–150'],[[150,170],'150–170'],[[170,180],'170–180'],['eigen','Eigen bereik…']];
+const bk=v=>!v?'':v==='eigen'?'eigen':v[0]+'-'+v[1];
+function bpmOpts(){const k=bk(BF),o=BPMS.map(x=>[bk(x[0]),x[1]]);if(BF&&!o.some(x=>x[0]===k))o.splice(1,0,[k,'']);
+  return opt(o.map(x=>[x[0],x[0]&&x[0]===k?bpmLabel():x[1]]),k);}
+const bpmLabel=()=>!BF?'BPM':BF[0]===BF[1]?`${BF[0]} bpm`:`${BF[0]}–${BF[1]}`;
+function setBpm(v){BF=v;localStorage.setItem('bf',JSON.stringify(BF));next(false);}
+function openBpmSheet(){
+  const a=BF?BF[0]:125,b=BF?BF[1]:130;
+  $('sb').innerHTML=`<h3 style="margin:0 0 8px">Tempo kiezen (BPM)</h3>
+  <div class="bar"><label class="note">van <input id="b0" type="number" inputmode="numeric" min="60" max="200" value="${a}" style="width:84px"></label>
+  <label class="note">tot <input id="b1" type="number" inputmode="numeric" min="60" max="200" value="${b}" style="width:84px"></label></div>
+  <span class="note">Eén vast tempo? Vul twee keer hetzelfde in, bv. 140 en 140.</span>
+  <button class="opt main" id="bGo"><b>Toon nummers</b></button><button class="opt" id="bX"><b>${BF?'Tempofilter wissen':'Annuleren'}</b></button>`;
+  const cnt=()=>{const x=+$('b0').value,y=+$('b1').value,o=BF;BF=[Math.min(x,y),Math.max(x,y)];const n=R.filter(r=>visible(r)&&bpmOk(r)).length;BF=o;$('bGo').firstChild.textContent=`Toon ${n} nummers`;};
+  $('b0').oninput=cnt;$('b1').oninput=cnt;cnt();
+  $('bGo').onclick=()=>{const x=+$('b0').value,y=+$('b1').value;if(!(x>0&&y>0))return;closeSheet();setBpm([Math.min(x,y),Math.max(x,y)]);};
+  $('bX').onclick=()=>{closeSheet();if(BF)setBpm(null);else render();};
+  $('sheet').classList.add('open');
+}
 const priceOk=r=>priceF===0||(priceF===1&&isFree(r))||(priceF===2&&(isFree(r)||((r.price_kind==='fixed'||r.price_kind==='min')&&inMine(r)<=5)));
 const badge=r=>`<span class="pr ${isFree(r)?'free':sold(r)?'sold':''}">${esc(priceTxt(r))}</span>`;
 const inCart=k=>ST.cart.includes(k);
@@ -537,7 +559,7 @@ function match(r){
   if(filter.k==='t'){const ts=filter.tags||[filter.v];return filter.all?ts.every(t=>r.tags.includes(t)):ts.some(t=>r.tags.includes(t));}
   return r._h.includes(v);
 }
-const pool=()=>R.filter(r=>visible(r)&&(showSeen||!SEEN.has(r.key))&&priceOk(r)&&(!GF||r.tags.includes(GF))&&match(r));
+const pool=()=>R.filter(r=>visible(r)&&(showSeen||!SEEN.has(r.key))&&priceOk(r)&&bpmOk(r)&&(!GF||r.tags.includes(GF))&&match(r));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const GENERIC=new Set(['electronic','electronica','experimental','dance','instrumental','alternative','beats','underground','club','music']);
 function choose(p,mustPlay,like){
@@ -616,14 +638,15 @@ function render(){if($('cnt'))$('cnt').textContent=R.filter(visible).length.toLo
   return discover(v);
 }
 const opt=(arr,val)=>arr.map(o=>`<option value="${o[0]}"${o[0]===val?' selected':''}>${o[1]}</option>`).join('');
-const PRICES=[[0,'Prijs: alles'],[1,'Gratis te halen'],[2,'Tot ±5']];
+const PRICES=[[0,'Prijs'],[1,'Gratis te halen'],[2,'Tot ±5']];
 
 function discover(v){
   const f=filter?`<button class="chip on" id="clr" aria-label="${filter.k==='t'?'Tagfilter aanpassen':'Filter wissen'}">${FN[filter.k]}: ${esc(filter.v)} ${filter.k==='t'?'✎':'✕'}</button>`:'';
   const cnt={};R.filter(visible).forEach(r=>r.tags.forEach(t=>cnt[t]=(cnt[t]||0)+1));
   const gtop=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,40);if(GF&&!gtop.includes(GF))gtop.push(GF);
-  const bar=`${f?`<div class="bar">${f}</div>`:''}<div class="bar sel"><select id="gf" aria-label="Genre">${opt([['','Genre: alles'],...gtop.map(t=>[t,`${t} (${cnt[t]||0})`])],GF)}</select><select id="pf" aria-label="Prijs">${opt(PRICES,priceF)}</select></div>`;
-  const wire=()=>{$('pf').onchange=e=>{priceF=+e.target.value;localStorage.setItem('pf',priceF);next(false);};
+  const bar=`${f?`<div class="bar">${f}</div>`:''}<div class="bar sel"><select id="gf" aria-label="Genre">${opt([['','Genre'],...gtop.map(t=>[t,`${t} (${cnt[t]||0})`])],GF)}</select><select id="bf" aria-label="Tempo">${bpmOpts()}</select><select id="pf" aria-label="Prijs">${opt(PRICES,priceF)}</select></div>`;
+  const wire=()=>{$('bf').onchange=e=>{const v=e.target.value;if(v==='eigen'){e.target.value=bk(BF);openBpmSheet();}else setBpm(v?v.split('-').map(Number):null);};
+    $('pf').onchange=e=>{priceF=+e.target.value;localStorage.setItem('pf',priceF);next(false);};
     $('gf').onchange=e=>{GF=e.target.value;localStorage.setItem('gf',GF);next(false);};
     if($('clr'))$('clr').onclick=()=>{if(filter&&filter.k==='t')return openTagSheet();filter=null;showSeen=false;next(false);};};
   const ai=filter&&filter.k==='a'&&MODE==='api'?'<div class="ai" id="ai"></div>':'';
