@@ -561,6 +561,7 @@ function match(r){
 }
 const pool=()=>R.filter(r=>visible(r)&&(showSeen||!SEEN.has(r.key))&&priceOk(r)&&bpmOk(r)&&(!GF||r.tags.includes(GF))&&match(r));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
+let WAIT=0;                       // aantal nummers dat bij deze filters nog op een afspeellink wacht
 const GENERIC=new Set(['electronic','electronica','experimental','dance','instrumental','alternative','beats','underground','club','music']);
 function choose(p,mustPlay,like){
   if(!p.length)return null;
@@ -568,9 +569,13 @@ function choose(p,mustPlay,like){
     const want=like.tags.map(lc).filter(t=>!GENERIC.has(t));
     if(want.length){const ov=r=>r.key===like.key?0:r.tags.reduce((n,t)=>n+(want.includes(lc(t))?1:0),0);
       const cand=p.filter(streamOk),best=Math.min(2,Math.max(0,...cand.map(ov)));   // liefst 2 gedeelde genres, anders 1
-      if(best>0)p=cand.filter(r=>ov(r)>=best);}}
-  // liefst een nummer dat meteen kan spelen (met werkende afspeellink): dan start de muziek vanzelf
-  const pl=p.filter(streamOk);if(pl.length)p=pl;   // altijd een nummer dat zelf kan spelen, als er zo zijn
+      if(best>0)p=cand.filter(r=>ov(r)>=best);}
+    // ook een gelijkaardig tempo (±6 bpm, dubbel/half telt mee), als dat kan
+    if(like.bpm>0){const near=r=>r.bpm>0&&[r.bpm,r.bpm*2,r.bpm/2].some(x=>Math.abs(x-like.bpm)<=6);const nb=p.filter(r=>streamOk(r)&&near(r));if(nb.length)p=nb;}
+    // en liefst eentje van hetzelfde label of dezelfde artiest (1 op 3 keer), anders juist variatie
+    if(Math.random()<.33){const sl=p.filter(r=>r.key!==like.key&&streamOk(r)&&((lc(r.label)===lc(like.label)&&!/internet archive/.test(lc(like.label)))||lc(r.artist)===lc(like.artist)));if(sl.length)p=sl;}}
+  // alleen nummers die meteen kunnen spelen; zijn er (met deze filters) nog geen, dan tonen we dat in plaats van een stille kaart
+  const pl=p.filter(streamOk);WAIT=pl.length?0:p.length;if(!pl.length)return null;p=pl;
   // 1) kies eerst een label (elk label evenveel kans, ongeacht hoeveel releases het heeft), liefst eentje dat je net niet zag
   const g={};p.forEach(r=>(g[lc(r.label)]=g[lc(r.label)]||[]).push(r));
   const names=Object.keys(g),fresh=names.filter(n=>!RECENT.l.slice(-20).includes(n));
@@ -650,6 +655,9 @@ function discover(v){
     $('gf').onchange=e=>{GF=e.target.value;localStorage.setItem('gf',GF);next(false);};
     if($('clr'))$('clr').onclick=()=>{if(filter&&filter.k==='t')return openTagSheet();filter=null;showSeen=false;next(false);};};
   const ai=filter&&filter.k==='a'&&MODE==='api'?'<div class="ai" id="ai"></div>':'';
+  if(!cur&&WAIT){const fl=!!(filter||GF||priceF||BF);
+    v.innerHTML=`${bar}${ai}<div class="empty">${WAIT} nummers ${fl?'met deze keuze ':''}wachten nog op hun muziek.<br>De zoeker haalt die op de achtergrond op; elke paar uur komen er honderden bij.<br><br>${fl?'<button class="chip" id="allf">Filters wissen</button>':''}</div>`;
+    wire();if($('allf'))$('allf').onclick=()=>{filter=null;GF='';priceF=0;BF=null;['gf','pf','bf'].forEach(k=>localStorage.removeItem(k));next(false);};return;}
   if(!cur){const unk=R.filter(r=>r.price_kind==='unknown').length;
     const seenHere=R.filter(r=>visible(r)&&SEEN.has(r.key)&&priceOk(r)&&match(r)).length;
     v.innerHTML=`${bar}${ai}<div class="empty">${R.length?(filter?'Niets (meer) gevonden voor deze keuze.':'Niets meer in deze selectie.'):'Nog geen releases.'}${priceF&&unk?`<br>Van ${unk} releases is de prijs nog niet bekend; de zoeker haalt die op de achtergrond op.`:''}
