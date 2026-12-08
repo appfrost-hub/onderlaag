@@ -122,8 +122,14 @@ def purge_off_genre():
         mark_bad(lab, 0)
         run('UPDATE bad_labels SET n=MAX(n, ?) WHERE label_url=?', (k, lab))
         mark_bad(lab, 0)
-    run("UPDATE releases SET stream=? || '/v1/tracks/' || substr(key, 2) || '/stream?app_name=onderlaag' "
-        "WHERE source='audius' AND stream=''", (kv_get('audius_host', '') or AUDIUS_FALLBACK,))
+    if q("SELECT 1 FROM releases WHERE source='audius' LIMIT 1"):
+        try:
+            host = audius_host()          # een werkende Audius-server (de reserve gaf 403 op afspeellinks)
+        except Exception:
+            host = AUDIUS_FALLBACK
+        run("UPDATE releases SET stream=? || '/v1/tracks/' || substr(key, 2) || '/stream?app_name=onderlaag' "
+            "WHERE source='audius' AND (stream='' OR stream LIKE ?)", (host, AUDIUS_FALLBACK + '/%'))
+        run("UPDATE releases SET bpm=0 WHERE source='audius' AND bpm=-1")
     return n
 
 
@@ -909,6 +915,9 @@ def next_task():
     kv_set('turn', str(step + 1))
     for i in range(len(TURNS)):
         kinds = TURNS[(step + i) % len(TURNS)]
+        kinds = tuple(k for k in kinds if int(kv_get('pause_' + k, '0')) < time.time())
+        if not kinds:
+            continue
         if kinds == ('st',):
             rows = stream_task(int(time.time()))
             if rows:
@@ -918,7 +927,9 @@ def next_task():
                  "ORDER BY tries, added LIMIT 1", kinds)
         if rows:
             return rows
-    return q("SELECT * FROM queue WHERE status='pending' ORDER BY tries, added LIMIT 1")
+    busy = [k for k in ('mb', 'au', 'mx', 'ia') if int(kv_get('pause_' + k, '0')) >= time.time()] or ['-']
+    return q(f"SELECT * FROM queue WHERE status='pending' AND kind NOT IN ({','.join('?' * len(busy))}) "
+             "ORDER BY tries, added LIMIT 1", busy)
 
 
 def crawl_step():
@@ -951,7 +962,13 @@ def crawl_step():
             kv_set('last_crawl', str(now))
             return msg
         if row['kind'] in ('mb', 'au', 'mx'):
-            msg = {'mb': do_mb, 'au': do_audius, 'mx': do_mixcloud}[row['kind']](url)
+            try:
+                msg = {'mb': do_mb, 'au': do_audius, 'mx': do_mixcloud}[row['kind']](url)
+            except RateLimited:
+                # MusicBrainz, Audius of Mixcloud heeft het druk: alleen die bron 10 minuten laten rusten,
+                # Bandcamp zoekt gewoon verder
+                kv_set('pause_' + row['kind'], str(now + 600))
+                return row['kind'] + " heeft het druk: 10 minuten pauze voor die bron"
             run("UPDATE queue SET status='done', last=? WHERE url=?", (now, url))
             kv_set('last_crawl', str(now))
             return msg
