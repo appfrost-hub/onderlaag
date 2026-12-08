@@ -45,6 +45,12 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 - Valuta: `CUR` (localStorage `cur`, kiezen in Mand en Bronnen; leeg = origineel). Koersen van de ECB: `rates()` in onderlaag.py, in `data.json` (`rates`) en `/api/stats`; anders `FX0` in index.html. `amt()` toont omgerekend met ≈. Mand toont een totaal per platform in de gekozen munt.
 - Mand: opent Bandcamp-koopstappen (`?action=buy`) in de gewone browser. Er wordt nooit betaald in de app.
 
+## Aanbevelingen (REC, index.html)
+- Modulair blok `REC`/`REC_W` (alle gewichten in `REC_W`, niets hardcoded in de logica): index (`recIndex`: idf per tag, genretags tellen 1, andere 0,4; labels die een artiest delen = zelfde scène), profiel (`recSeeds`: bewaard, mand, later, feedback `ST.fb.t`, ctx = net gespeeld), gelijkenis (`pairSim`: tags, klank `_f`, bpm ±6, scène; beste zaadje 60% + top 5 40%), ontdekscore (`recDisc`: weinig fans, klein label, nieuwe artiest, zeldzame tags), straffen (recent aanbevolen artiest via `ST.recHist`, al veel bewaard, "minder van artiest" vervalt in 21 dagen, "nooit" = weg, ook uit `pool()`), MMR-reeks (`recRank`: max per artiest/label). Modi Vertrouwd/Gebalanceerd/Avontuurlijk (`REC_W.modes`, localStorage `rm`). Uitleg `recWhy` → `REC.why[key]`.
+- Gebruik: `next()` en `autoNext()` vragen eerst `recNext()` (vanaf 3 zaadjes, 1 op 5 blijft vrije ontdekking via `choose()`). Kaart: regel "Waarom: …" opent `recSheet` met 6 feedbackknoppen + modus. Bewaard: "Aanbevolen voor jou" (`recSection`), "Later beluisteren" (`ST.later`), "Nooit aanbevelen" (terugzetten).
+- Leren: uitgeluisterd +0,4, ≥30 s +0,2, opnieuw beluisterd +0,5, skip <15 s −0,3, uit Beluisterd weg −0,4. `ST.fb`, `ST.later`, `ST.recHist` gaan mee in `/api/state`.
+- Klank: de zoeker bewaart `feat` (JSON, 5 getallen 0–1: energie, dynamiek, dichtheid stoten, puls, opbouw) uit `audio_features()` op de luidheidscurve; samen met de beat gemeten in `do_stream`. ONGETEST op echte nummers (alleen synthetisch). Geen gegevens over luistergemeenschappen.
+
 ## Bekende beperkingen en ideeën
 - Op iPhone (Safari) geen tabbladgeluid, dus geen echte beat. Idee: Internet Archive-audio analyseren (CORS onbekend).
 - Statische versie heeft geen live zoeker, geen MusicBrainz-paneel en bewaart likes alleen lokaal.

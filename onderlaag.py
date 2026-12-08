@@ -213,7 +213,7 @@ def init_db():
                      ('currency', "TEXT DEFAULT ''"), ('priced', 'INTEGER DEFAULT 0'),
                      ('source', "TEXT DEFAULT 'bandcamp'"), ('embed', "TEXT DEFAULT ''"),
                      ('stream', "TEXT DEFAULT ''"), ('stream_t', 'INTEGER DEFAULT 0'),
-                     ('bpm', 'REAL DEFAULT 0'), ('beat0', 'REAL DEFAULT 0')]:
+                     ('bpm', 'REAL DEFAULT 0'), ('beat0', 'REAL DEFAULT 0'), ('feat', "TEXT DEFAULT ''")]:
         if col not in have:
             c.execute(f'ALTER TABLE releases ADD COLUMN {col} {ddl}')
     c.commit()
@@ -353,6 +353,29 @@ def beat_grid(b, lo=75, hi=185):
     while bpm < 85:
         bpm *= 2
     return round(bpm, 3), round(max(0.0, bph * dt - 0.025), 3)
+
+
+def audio_features(g, dt):
+    """Klankkenmerken uit de luidheidscurve (zonder decoderen), elk tussen 0 en 1, onafhankelijk van het tempo:
+    [energie, dynamiek, dichtheid van stoten, hoe strak de puls is, opbouw/variatie]. Leeg als er te weinig is."""
+    n = len(g)
+    if dt == 0 or n < 600:
+        return []
+    m = sum(g) / n
+    sd = (sum((x - m) ** 2 for x in g) / n) ** .5
+    on = [0.0] + [max(0.0, g[k] - g[k - 1]) for k in range(1, n)]
+    mo = sum(on) / n or 1e-9
+    dens = sum(1 for k in range(1, n - 1) if on[k] > 2.5 * mo and on[k] >= on[k - 1] and on[k] >= on[k + 1]) / (n * dt)
+    lags = range(max(2, int(.3 / dt)), int(.8 / dt) + 1)
+    ac = [sum(on[k] * on[k + L] for k in range(0, n - L, 2)) for L in lags]
+    acs = sorted(ac)
+    pulse = (max(ac) / (acs[len(acs) // 2] or 1e-9) - 1) / 3 if ac else 0
+    w = max(1, int(4 / dt))                 # stukjes van 4 seconden: bouwt het nummer op of blijft het vlak?
+    blocks = [sum(g[i:i + w]) / len(g[i:i + w]) for i in range(0, n - w + 1, w)]
+    bm = sum(blocks) / len(blocks) if blocks else m
+    var = (sum((x - bm) ** 2 for x in blocks) / len(blocks)) ** .5 if blocks else 0
+    c = lambda x: round(min(1.0, max(0.0, x)), 3)
+    return [c((m - 110) / 70), c(sd / 25), c(dens / 8), c(pulse), c(var / 12)]
 
 
 def norm(u):
@@ -604,15 +627,16 @@ def save_light(it, tags):
 
 
 def save_release(r, added=None):
-    run('''INSERT OR REPLACE INTO releases(key,id,kind,url,title,artist,label,label_url,cover,tags,date,fans,price_kind,price,currency,priced,source,embed,stream,stream_t,bpm,beat0,added)
+    run('''INSERT OR REPLACE INTO releases(key,id,kind,url,title,artist,label,label_url,cover,tags,date,fans,price_kind,price,currency,priced,source,embed,stream,stream_t,bpm,beat0,feat,added)
            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,
                   COALESCE(?, (SELECT bpm FROM releases WHERE key=?), 0), COALESCE(?, (SELECT beat0 FROM releases WHERE key=?), 0),
+                  COALESCE(?, (SELECT feat FROM releases WHERE key=?), ''),
                   COALESCE(?, (SELECT added FROM releases WHERE key=?), ?))''',
         (r['key'], r['id'], r['kind'], r['url'], r['title'], r['artist'], r['label'], r['label_url'],
          r['cover'], json.dumps(r['tags']), r['date'], r['fans'], r.get('price_kind', 'unknown'),
          r.get('price', 0) or 0, r.get('currency', ''), r.get('priced', 0) or 0,
          r.get('source', 'bandcamp'), r.get('embed', ''), r.get('stream', '') or '', r.get('stream_t', 0) or 0,
-         r.get('bpm'), r['key'], r.get('beat0'), r['key'], added, r['key'], int(time.time())))
+         r.get('bpm'), r['key'], r.get('beat0'), r['key'], r.get('feat'), r['key'], added, r['key'], int(time.time())))
 
 
 # ---------------------------------------------------------------- andere bronnen: taken in de wachtrij
@@ -883,7 +907,7 @@ STREAM_FRESH = 18 * 3600   # Bandcamp-afspeellinks werken ongeveer een dag: na 1
 def stream_task(now):
     """Kiest een release waarvan de afspeellink ontbreekt of bijna verloopt, of waarvan de beat nog niet gemeten is.
     Om de beurt: links die bijna verlopen (zo blijft een vaste groep nummers speelbaar) en nieuwe."""
-    rows = q("SELECT * FROM releases WHERE stream!='' AND bpm=0 AND (source IN ('audius','archive') OR stream_t>?) LIMIT 1",
+    rows = q("SELECT * FROM releases WHERE stream!='' AND (bpm=0 OR feat='') AND (source IN ('audius','archive') OR stream_t>?) LIMIT 1",
              (now - STREAM_FRESH,))
     if rows:
         return rows
@@ -941,16 +965,17 @@ def do_stream(row, now):
             run('DELETE FROM releases WHERE key=?', (row['key'],))
         p['stream_t'] = now                   # ook zonder link: niet meteen opnieuw proberen
         save_release(p)
-        r = dict(p, bpm=row['bpm'] if p['key'] == row['key'] else 0)
-    if r.get('stream') and not r.get('bpm'):
+        r = dict(p, **({k: row[k] for k in ('bpm', 'beat0', 'feat')} if p['key'] == row['key'] else {'bpm': 0, 'feat': ''}))
+    if r.get('stream') and (not r.get('bpm') or not r.get('feat')):
         try:
-            bpm, b0 = beat_grid(fetch_bytes(r['stream']))
+            b = fetch_bytes(r['stream'])
+            bpm, b0 = (r['bpm'], r['beat0']) if r.get('bpm') else beat_grid(b)
+            ft = json.dumps(audio_features(*mp3_loudness(b)))
         except Exception as e:
-            bpm, b0 = 0, 0
             kv_set('last_error', f"beat {r['url']}: {e}")
-            run('UPDATE releases SET bpm=-1, beat0=0 WHERE key=?', (r['key'],))
+            run("UPDATE releases SET bpm=CASE WHEN bpm=0 THEN -1 ELSE bpm END, feat='[]' WHERE key=?", (r['key'],))
             return f"beat niet gemeten ({e}): {r.get('artist')} - {r.get('title')}"
-        run('UPDATE releases SET bpm=?, beat0=? WHERE key=?', (bpm or -1, b0, r['key']))
+        run('UPDATE releases SET bpm=?, beat0=?, feat=? WHERE key=?', (bpm or -1, b0, ft, r['key']))
         return f"beat: {r.get('artist')} - {r.get('title')}: {round(bpm) if bpm else 'geen vaste beat'}"
     return f"afspeellink vernieuwd: {r.get('artist')} - {r.get('title')}"
 
@@ -1251,8 +1276,9 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             return self._json({'error': 'ongeldige invoer'}, 400)
         if p == '/api/state':
-            kv_set('state', json.dumps({'liked': list(body.get('liked', [])), 'seen': list(body.get('seen', [])),
-                                        'cart': list(body.get('cart', [])), 'heard': list(body.get('heard', []))}))
+            st = {k: list(body.get(k, [])) for k in ('liked', 'seen', 'cart', 'heard', 'later', 'recHist')}
+            st['fb'] = body.get('fb') if isinstance(body.get('fb'), dict) else {}     # feedback voor de aanbevelingen
+            kv_set('state', json.dumps(st))
             return self._json({'ok': True})
         if p == '/api/seed':
             n = norm(body.get('url', ''))
