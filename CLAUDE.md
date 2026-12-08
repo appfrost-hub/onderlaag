@@ -27,7 +27,7 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 - ONGETEST tegen de live diensten: MusicBrainz- en Internet Archive-veldnamen komen uit documentatie en geheugen. Controleer ze als er niets binnenkomt (`last_error` in Bronnen).
 
 ## Interface (index.html)
-- Tabs onderin: Ontdek, Bladeren, Bewaard, Mand, Bronnen.
+- Tabs onderin: Ontdek, Bladeren, Bewaard, Mand, Bronnen. Het scherm staat vast (`html,body` overflow hidden, `main` 100dvh); alleen `#view` scrollt. Gebruik `$('view').scrollTop`, niet `window.scrollTo`.
 - Ontdek: kaart met trippy WebGL-beeld boven de albumcover. Slider "cover ↔ trippy" (`VZ.amt`), 6 shader-scènes die in elkaar overlopen, slepen = verschuiven, knijpen/scrollen = zoomen, dubbeltik = reset. Beat: geluid van het tabblad via `getDisplayMedia` (alleen desktop, één keer vragen, weigering wordt onthouden), anders vaste maat 124 bpm. De Bandcamp-iframe geeft zelf geen audio vrij.
 - Swipe pas na ≥150 px (42% van de kaart). Like opent een venster: er wordt pas iets bewaard na een expliciete keuze, buiten tikken annuleert.
 - Klikbare titel (opent de pagina in de standaardbrowser via `/api/open`), artiest, label en tags. Tag aantikken opent een filtervenster (meerdere tags, "één van" of "alle").
