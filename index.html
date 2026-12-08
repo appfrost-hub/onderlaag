@@ -820,6 +820,8 @@ function setFilter(f){
   if(!(cur&&match(cur)&&visible(cur)))next(false);else render();
 }
 const isNew=r=>r.added&&(Date.now()/1000-r.added)<3*86400;
+// jaar van de release (Bandcamp: releasedatum; Internet Archive: datum van publicatie); leeg als onbekend
+const yearOf=r=>{const m=/^(19[5-9]\d|20\d\d)/.exec(String(r.date||''));return m?m[1]:'';};
 const when=t=>t?new Date(t*1000).toLocaleString('nl-BE',{dateStyle:'short',timeStyle:'short'}):'nog niet';
 const FN={a:'Artiest',l:'Label',t:'Tag',q:'Zoek'};
 
@@ -890,7 +892,7 @@ function discover(v){
   <div class="stamp l" id="stL">LIKE</div><div class="stamp s" id="stS">SKIP</div>
   <div class="info"><h2>${esc(cur.title)}</h2>
   <p>${links}${cur.label?` · <button class="lnk" data-l="${esc(cur.label)}">${esc(cur.label)}</button>`:''}</p>
-  <div class="tags">${badge(cur)}${isNew(cur)?'<span class="new">nieuw</span>':''}${SRC[cur.source]?`<span>${SRC[cur.source]}${cur.source==='mixcloud'?' · mix':''}</span>`:''}${cur.tags.slice(0,10).map(t=>`<button class="tg" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+  <div class="tags">${badge(cur)}${yearOf(cur)?`<span class="yr">${yearOf(cur)}</span>`:''}${SRC[cur.source]?`<span>${SRC[cur.source]}${cur.source==='mixcloud'?' · mix':''}</span>`:''}${cur.tags.slice(0,10).map(t=>`<button class="tg" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
   <button class="why" id="why" aria-label="Waarom dit nummer, en feedback">${esc(REC.why[cur.key]?'Waarom: '+REC.why[cur.key]:'Vrije ontdekking')} <b>⋯</b></button></div>
   <div id="plbox"></div></div>
   <div class="btns"><button class="round s" id="bS" aria-label="Skip">✕ Skip</button><button class="round l" id="bL" aria-label="Bewaar">♥ Bewaar</button><button class="round c ${inCart(cur.key)?'on':''}" id="bC">${inCart(cur.key)?'✓ Mand':'+ Mand'}</button></div>`;
