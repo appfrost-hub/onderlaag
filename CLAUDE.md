@@ -16,7 +16,7 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 
 ## Hoe de zoeker werkt
 - Labelpagina's bewaren meteen alle releases licht (`label_items`, `save_light`: titel, artiest, hoes, tags van de release die naar het label leidde). Labels krijgen voorrang (`added=2`). Volledige gegevens komen later van de releasepagina. Internet Archive: 100 per pagina.
-- Wachtrij (`queue`) met soorten `release`, `label`, `ia`, `mb`. Eén aanvraag per 1,5 s (`DELAY`). 429/503 geeft 10 minuten pauze.
+- Wachtrij (`queue`) met soorten `release`, `label`, `ia`, `mb`, `au`, `mx`. `next_task()` laat de soorten om de beurt aan bod komen (`TURNS`), zodat MusicBrainz, Audius, Mixcloud en nieuwe labels niet achter duizenden releases blijven hangen. Eén aanvraag per 1,5 s (`DELAY`). 429/503 geeft 10 minuten pauze.
 - Bandcamp wordt gelezen via publieke pagina's (meta-tags, ld+json, `bc-page-properties`, `?from=footer` links, `data-client-items`). Sleutels `a<id>` en `t<id>`. Supporters-aantal (`fans`) is een indicatie voor "klein".
 - Prijsherkenning (`parse_price`): `free`, `nyp`, `min`, `fixed`, `soldout`, `unknown`. Uitverkocht wordt alleen gezet als er geen digitale versie meer is (op Bandcamp slaat "Sold Out" vaak alleen op vinyl).
 - Breed zoeken: releases van nog onbekende labels krijgen voorrang (`added=2`), van elke release worden "ook leuk"-links gevolgd, labels leveren 12 releases per keer (400 bij het uurlijkse graven, `dig()`), labels worden elke 6 uur herzien, prijzen wekelijks.

@@ -657,6 +657,23 @@ def dig(now):
     return f'graven: {len(labs[:4])} labels volledig, {len(arts)} artiesten via MusicBrainz'
 
 
+# Om de beurt: zo raken MusicBrainz, Audius, Mixcloud en nieuwe labels nooit achteraan
+# een wachtrij van duizenden releases (elke soort krijgt vast een deel van de aanvragen).
+TURNS = [('label',), ('release',), ('mb', 'au', 'mx', 'ia'), ('release',), ('label',), ('release',), ('mb', 'au', 'mx', 'ia'), ('release',)]
+
+
+def next_task():
+    step = int(kv_get('turn', '0'))
+    kv_set('turn', str(step + 1))
+    for i in range(len(TURNS)):
+        kinds = TURNS[(step + i) % len(TURNS)]
+        rows = q(f"SELECT * FROM queue WHERE status='pending' AND kind IN ({','.join('?' * len(kinds))}) "
+                 "ORDER BY tries, added LIMIT 1", kinds)
+        if rows:
+            return rows
+    return q("SELECT * FROM queue WHERE status='pending' ORDER BY tries, added LIMIT 1")
+
+
 def crawl_step():
     """Behandelt een item uit de wachtrij. Geeft een korte tekst, of None als er niets te doen is."""
     now = int(time.time())
@@ -664,7 +681,7 @@ def crawl_step():
     d = dig(now)
     if d:
         return d
-    rows = q("SELECT * FROM queue WHERE status='pending' ORDER BY tries, added LIMIT 1")
+    rows = next_task()
     if not rows:
         return recheck_one(now)
     row = rows[0]
