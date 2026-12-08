@@ -874,8 +874,9 @@ def dig(now):
 # Om de beurt: zo raken MusicBrainz, Audius, Mixcloud en nieuwe labels nooit achteraan
 # een wachtrij van duizenden releases (elke soort krijgt vast een deel van de aanvragen).
 # 'st' = afspeellinks verversen en de beat meten (geen echte wachtrij, zie stream_task).
-TURNS = [('label',), ('st',), ('release',), ('mb', 'au', 'ia'), ('st',), ('release',), ('label',), ('st',),
-         ('release',), ('mb', 'au', 'ia'), ('st',), ('release',)]
+# De helft van de beurten gaat naar afspeellinks: zonder werkende link start de muziek niet vanzelf.
+TURNS = [('label',), ('st',), ('release',), ('st',), ('mb', 'au', 'ia'), ('st',), ('release',), ('st',),
+         ('label',), ('st',), ('release',), ('st',), ('mb', 'au', 'ia'), ('st',), ('release',), ('st',)]
 STREAM_FRESH = 18 * 3600   # Bandcamp-afspeellinks werken ongeveer een dag: na 18 uur vernieuwen
 
 
