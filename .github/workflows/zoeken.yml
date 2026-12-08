@@ -1,11 +1,11 @@
 name: Nieuwe releases zoeken
 
-# Elke 6 uur: nieuwe releases zoeken en telkens dieper graven.
+# Elke 3 uur: nieuwe releases zoeken en telkens dieper graven.
 # De zoeker begint elke keer vanuit data.json (de vorige stand, met de wachtrij erin),
 # dus hij gaat verder waar hij de vorige keer stopte in plaats van opnieuw te beginnen.
 on:
   schedule:
-    - cron: '17 */6 * * *'     # om 00:17, 06:17, 12:17 en 18:17 (UTC)
+    - cron: '17 */3 * * *'     # elke 3 uur (UTC): Bandcamp-afspeellinks verlopen na een dag
   workflow_dispatch:            # ook met de hand te starten via "Run workflow"
   push:                         # en meteen na een aanpassing aan de zoeker
     branches: [main]
