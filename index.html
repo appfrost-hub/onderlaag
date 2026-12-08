@@ -465,7 +465,7 @@ function auUi(){const el=AU.el,pp=$('pp');if(!pp)return npUi();
   const playing=el&&!el.paused;pp.textContent=playing?'❚❚':'▶';pp.setAttribute('aria-label',playing?'Pauze':'Afspelen');
   const d=el&&el.duration,t=el?el.currentTime:0;if($('ps')&&!AU.seeking)$('ps').value=d?Math.round(t/d*1000):0;
   if($('pt'))$('pt').textContent=fmtT(t)+(d?' / '+fmtT(d):'');
-  if($('pb')){const r=AU.r||{};$('pb').textContent=AU.real?'● echte beat':r.bpm>0?'● '+Math.round(r.bpm)+' bpm':'○ beat nagebootst';}
+  if($('pb')){const r=AU.r||{};$('pb').textContent=AU.real?'● echte beat':r.bpm>0?'● '+Math.round(r.bpm)+' bpm':'';}
   npUi();}
 function listUi(){document.querySelectorAll('[data-play]').forEach(b=>{const on=AU.key===b.dataset.play&&AU.el&&!AU.el.paused,i=b.querySelector('i');if(i)i.textContent=on?'❚❚':'▶';});}
 function npUi(){listUi();const np=$('np');if(!np)return;const el=AU.el,r=AU.r;   // speelt verder op andere tabbladen
@@ -607,10 +607,10 @@ const opt=(arr,val)=>arr.map(o=>`<option value="${o[0]}"${o[0]===val?' selected'
 const PRICES=[[0,'Prijs: alles'],[1,'Gratis te halen'],[2,'Tot ±5']];
 
 function discover(v){
-  const f=filter?`<button class="chip on" id="clr" aria-label="${filter.k==='t'?'Tagfilter aanpassen':'Filter wissen'}">${FN[filter.k]}: ${esc(filter.v)} ${filter.k==='t'?'✎':'✕'}</button>`:'<span class="note">Alles door elkaar</span>';
+  const f=filter?`<button class="chip on" id="clr" aria-label="${filter.k==='t'?'Tagfilter aanpassen':'Filter wissen'}">${FN[filter.k]}: ${esc(filter.v)} ${filter.k==='t'?'✎':'✕'}</button>`:'';
   const cnt={};R.filter(visible).forEach(r=>r.tags.forEach(t=>cnt[t]=(cnt[t]||0)+1));
   const gtop=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,40);if(GF&&!gtop.includes(GF))gtop.push(GF);
-  const bar=`<div class="bar">${f}</div><div class="bar sel"><select id="gf" aria-label="Genre">${opt([['','Genre: alles'],...gtop.map(t=>[t,`${t} (${cnt[t]||0})`])],GF)}</select><select id="pf" aria-label="Prijs">${opt(PRICES,priceF)}</select></div>`;
+  const bar=`${f?`<div class="bar">${f}</div>`:''}<div class="bar sel"><select id="gf" aria-label="Genre">${opt([['','Genre: alles'],...gtop.map(t=>[t,`${t} (${cnt[t]||0})`])],GF)}</select><select id="pf" aria-label="Prijs">${opt(PRICES,priceF)}</select></div>`;
   const wire=()=>{$('pf').onchange=e=>{priceF=+e.target.value;localStorage.setItem('pf',priceF);next(false);};
     $('gf').onchange=e=>{GF=e.target.value;localStorage.setItem('gf',GF);next(false);};
     if($('clr'))$('clr').onclick=()=>{if(filter&&filter.k==='t')return openTagSheet();filter=null;showSeen=false;next(false);};};
