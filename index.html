@@ -94,7 +94,7 @@ main:has(#card) .card iframe{flex:none}main:has(#card) .btns{margin-top:0}
 .why2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;color:var(--muted);font-family:var(--mono);font-size:.6rem;text-transform:uppercase;line-height:1.3;margin-top:2px}
 .nopl{font-family:var(--mono);font-size:.66rem;text-transform:uppercase;justify-content:space-between;min-height:58px}.nopl .lnk{white-space:nowrap}
 .pl{display:flex;gap:10px;align-items:center;padding:8px 12px 6px;border-top:2px solid var(--ink)}
-.pp{width:46px;height:46px;flex:none;background:var(--ink);color:var(--acc);border:0;border-radius:0;font-size:1rem;font-weight:800}
+.pp{width:46px;height:46px;flex:none;background:var(--ink);color:var(--acc);border:0;border-radius:0;display:flex;align-items:center;justify-content:center;padding:0}.pp svg,#np svg,.row .cv i svg{display:block}#np svg{display:inline-block;vertical-align:-1px}
 .pmid{flex:1;min-width:0}
 .pinfo{display:flex;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:.6rem;text-transform:uppercase;white-space:nowrap}
 .pinfo .lnk{text-decoration:underline;text-underline-offset:2px}
@@ -217,7 +217,7 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-uniform vec2 R;uniform float T,B,E,MIX,ZM,SW,ROT;uniform vec4 S,FX,LY;uniform vec3 TP;uniform vec2 SC,OFF;
+uniform vec2 R;uniform float T,B,E,MIX,ZM,SW,ROT,ZT;uniform vec4 S,FX,LY;uniform vec3 TP,CM;uniform vec2 SC,OFF;uniform sampler2D CV;
 float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+17.;a*=.5;}return s;}
@@ -313,6 +313,24 @@ vec3 s15(vec2 p){vec3 sky=mix(pal(.8,P3)*.3,vec3(.05,0.,.12),clamp(p.y*1.5,0.,1.
  return c;}
 vec3 sc(int k,vec2 p){if(k==0)return s0(p);if(k==1)return s1(p);if(k==2)return s2(p);if(k==3)return s3(p);if(k==4)return s4(p);if(k==5)return s5(p);
  if(k==6)return s6(p);if(k==7)return s7(p);if(k==8)return s8(p);if(k==9)return s9(p);if(k==10)return s10(p);if(k==11)return s11(p);if(k==12)return s12(p);if(k==13)return s13(p);if(k==14)return s14(p);return s15(p);}
+float mr(float t){return 1.-abs(1.-mod(t,2.));}
+/* de albumhoes zelf: vervormd, in stroken uiteengetrokken en gespiegeld herhaald */
+vec3 cov(vec2 p){vec2 d=vec2(fbm(p*1.7+T*.07),fbm(p*1.7-T*.06+5.))-.5;
+ vec2 q=p*.55+.5+d*CM.z*(.35+.3*B);
+ float st=floor(q.y*7.+2.*fbm(vec2(T*.08,q.y*2.)));q.x+=CM.z*.1*sin(st*12.9+T*.25);
+ return texture2D(CV,vec2(mr(q.x),mr(1.-q.y))).rgb;}
+vec3 frame(vec2 p){
+ vec3 a=sc(int(SC.x+.5),p),b=sc(int(SC.y+.5),p);
+ float n=fbm(p*2.5+T*.1);float m=smoothstep(n-.15,n+.15,MIX*1.3-.15);
+ vec3 c=mix(a,b,m);
+ if(LY.y>.5){vec3 o=sc(int(LY.x+.5),rot(-T*.04+1.3)*p*1.35+vec2(.21,-.17));   // tweede laag eroverheen
+  vec3 bl=LY.y<1.5?1.-(1.-c)*(1.-o):LY.y<2.5?abs(c-o):LY.y<3.5?c*o*1.8:c+o*o*.9;
+  c=mix(c,bl,LY.z);}
+ if(CM.x>.5){vec3 k=cov(p);
+  if(CM.y<1.5)c=mix(c,k,.72);                // hoes vervormd, scène schemert erdoor
+  else if(CM.y<2.5)c=k*(.3+1.2*c);           // hoes ingekleurd door de scène
+  else c=mix(k,abs(k-c)*1.4,.55);}           // verschil: hoes en scène door elkaar
+ return c;}
 vec3 hue(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
 void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;
  if(TP.z>.001){vec2 d=uv-TP.xy;float k=TP.z*2.4*exp(-dot(d,d)*9.);uv=TP.xy+rot(k)*d;}   // draaikolk onder je vinger
@@ -324,12 +342,9 @@ void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;
  vec2 p=uv/ZM+OFF;float hl=0.;
  p+=SW*.05*vec2(sin(p.y*7.+T*3.),cos(p.x*7.+T*3.));
  p/=1.+.03*B;
- vec3 a=sc(int(SC.x+.5),p),b=sc(int(SC.y+.5),p);
- float n=fbm(p*2.5+T*.1);float m=smoothstep(n-.15,n+.15,MIX*1.3-.15);
- vec3 c=mix(a,b,m)+hl;
- if(LY.y>.5){vec3 o=sc(int(LY.x+.5),rot(-T*.04+1.3)*p*1.35+vec2(.21,-.17));   // tweede laag eroverheen
-  vec3 bl=LY.y<1.5?1.-(1.-c)*(1.-o):LY.y<2.5?abs(c-o):LY.y<3.5?c*o*1.8:c+o*o*.9;
-  c=mix(c,bl,LY.z);}
+ // oneindige zoom: twee schalen die in elkaar overvloeien, na elke verdubbeling begint het naadloos opnieuw
+ float z=fract(ZT);
+ vec3 c=mix(frame(p*exp2(-z)),frame(p*exp2(1.-z)),smoothstep(0.,1.,z))+hl;
  c*=.6+.7*E+.15*B;
  if(FX.y!=0.)c=hue(c,T*FX.y+B*.25*sign(FX.y));               // kleuren draaien mee
  if(FX.z>0.)c=floor(c*FX.z+.5)/FX.z;                         // posterkleuren
@@ -350,7 +365,17 @@ function startViz(cv,key){
   const U=n=>gl.getUniformLocation(pr,n);
   gl.uniform2f(U('R'),cv.width,cv.height);
   gl.uniform4f(U('S'),.6+hv(key,1)*.8,.6+hv(key,2)*.8,hv(key,3),hv(key,4));
-  const NS=16;const S0=[.6+hv(key,1)*.8,.6+hv(key,2)*.8,hv(key,3),hv(key,4)];const inst={S:S0.slice(),rot:0,tp:[0,0,0],tpT:0,ly:0,sa:Math.floor(hv(key,6)*NS),fx:[0,0,0,0],sb:0,mix:0,sT:0,t:hv(key,5)*100,ox:0,oy:0,zm:1,sw:0,drag:false,until:0,run:false,last:0};
+  // albumhoes als textuur (alleen als de server dat toelaat: CORS); anders gewoon zonder
+  const tex=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.uniform1i(U('CV'),0);let covOk=false;
+  const r0=byKey(key);if(r0&&r0.cover){const im=new Image();im.crossOrigin='anonymous';
+    im.onload=()=>{try{const c2=document.createElement('canvas');c2.width=c2.height=256;c2.getContext('2d').drawImage(im,0,0,256,256);
+      gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c2);covOk=true;inst.kick();}catch(e){}};
+    im.src=r0.cover;}
+  const NS=16;const S0=[.6+hv(key,1)*.8,.6+hv(key,2)*.8,hv(key,3),hv(key,4)];const inst={S:S0.slice(),rot:0,tp:[0,0,0],tpT:0,ly:0,sa:Math.floor(hv(key,6)*NS),fx:[0,0,0,0],sb:0,mix:0,sT:0,t:hv(key,5)*100,ox:0,oy:0,zm:1,sw:0,drag:false,until:0,run:false,last:0,zt:0,cm:0,cz:0};
   inst.sb=(inst.sa+1+Math.floor(hv(key,7)*(NS-1)))%NS;
   // effecten bovenop de scène: spiegelen/caleidoscoop, kleuren draaien, posterkleuren, pixels; wisselen bij elke overgang
   const pickFx=r=>{const m=r()<.45?0:Math.floor(r()*3)+1;return [m,r()<.5?0:(r()-.5)*1.2,r()<.8?0:3+Math.floor(r()*4),r()<.88?0:40+Math.floor(r()*60)];};
@@ -359,6 +384,9 @@ function startViz(cv,key){
   // tweede laag eroverheen: kiest de app zelf, bij elke overgang opnieuw (soms geen)
   const pickLy=r=>{VZ.layer=r()<.35?0:1+Math.floor(r()*(LAYERS.length-1));let k;do{k=Math.floor(r()*NS);}while(k===inst.sa||k===inst.sb);inst.ly=k;};
   pickLy(rnd);
+  // hoe de hoes meedoet: 0 = niet, 1 = vervormde hoes, 2 = hoes ingekleurd, 3 = verschil; plus hoe ver ze uiteenvalt
+  const pickCv=r=>{inst.cm=r()<.2?0:1+Math.floor(r()*3);inst.cz=.3+r()*.9;};
+  pickCv(rnd);
   const draw=now=>{
     const dt=Math.min(.05,(now-inst.last)/1000||0.016);inst.last=now;
     let speed=1;
@@ -382,17 +410,17 @@ function startViz(cv,key){
       VZ.B*=Math.exp(-dt*4);VZ.E+=(.55-VZ.E)*.05;speed=.35;
     }
     VZ.Bs=VZ.Bs||0;VZ.Bs+=(VZ.B-VZ.Bs)*(1-Math.exp(-dt*(VZ.B>VZ.Bs?7:3)));   // afgevlakt: ademt mee, botst niet
-    if(!VZ.paused){inst.t+=dt*speed*.9;inst.sT+=dt*speed;}
+    if(!VZ.paused){inst.t+=dt*speed*.9;inst.sT+=dt*speed;inst.zt+=dt*speed*(.07+.05*VZ.E);}   // ongeveer elke 10 s een verdubbeling
     const L=12,H=8;                          // 8 s vast, 4 s zachte overgang naar het volgende beeld
-    if(inst.sT>L&&!VZ.lock){inst.sT=0;inst.sa=inst.sb;inst.sb=(inst.sb+1+Math.floor(Math.random()*(NS-1)))%NS;inst.fx=pickFx(Math.random);pickLy(Math.random);}
+    if(inst.sT>L&&!VZ.lock){inst.sT=0;inst.sa=inst.sb;inst.sb=(inst.sb+1+Math.floor(Math.random()*(NS-1)))%NS;inst.fx=pickFx(Math.random);pickLy(Math.random);pickCv(Math.random);}
     if(!inst.force)inst.mix=inst.sT<H?0:(inst.sT-H)/(L-H);
     gl.uniform1f(U('T'),inst.t);gl.uniform1f(U('B'),VZ.paused?0:VZ.Bs*.55);gl.uniform1f(U('E'),VZ.paused?.6:VZ.E);
     if(VZ.lock&&inst.sT>H)inst.sT=H;                       // vast: blijft op deze scène
     inst.tp[2]+=(inst.tpT-inst.tp[2])*Math.min(1,dt*(inst.tpT>inst.tp[2]?6:1.5));   // draaikolk komt en ebt weg
     gl.uniform4f(U('S'),inst.S[0],inst.S[1],inst.S[2],inst.S[3]);gl.uniform1f(U('ROT'),inst.rot);gl.uniform3f(U('TP'),inst.tp[0],inst.tp[1],inst.tp[2]);
     gl.uniform4f(U('LY'),inst.ly,VZ.layer,VZ.layer?.75:0,0);
-    gl.uniform1f(U('MIX'),inst.mix);gl.uniform2f(U('SC'),inst.sa,inst.sb);gl.uniform4f(U('FX'),inst.fx[0],inst.fx[1],inst.fx[2],inst.fx[3]);
-    inst.sw*=Math.exp(-dt*2.5);if(!inst.drag&&!VZ.lock){const k=Math.exp(-dt*.12);inst.ox*=k;inst.oy*=k;inst.zm=1+(inst.zm-1)*k;}   // blijft staan waar je het liet, driftt heel langzaam terug
+    gl.uniform1f(U('ZT'),inst.zt);gl.uniform3f(U('CM'),covOk&&inst.cm?1:0,inst.cm,inst.cz);gl.uniform1f(U('MIX'),inst.mix);gl.uniform2f(U('SC'),inst.sa,inst.sb);gl.uniform4f(U('FX'),inst.fx[0],inst.fx[1],inst.fx[2],inst.fx[3]);
+    inst.sw*=Math.exp(-dt*2.5);   // wat je met je vingers doet blijft staan (tot dubbeltik)
     gl.uniform2f(U('OFF'),inst.ox,inst.oy);gl.uniform1f(U('ZM'),inst.zm);gl.uniform1f(U('SW'),inst.sw);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   };
@@ -427,9 +455,9 @@ function startViz(cv,key){
       if(pc){inst.ox-=(t.c[0]-pc[0])/r.height/inst.zm;inst.oy+=(t.c[1]-pc[1])/r.height/inst.zm;}
       pd=t.d;pa=t.a;pc=t.c;}
     inst.until=performance.now()+3000;inst.kick();});
-  const up=e=>{ptr.delete(e.pointerId);pd=0;pa=null;pc=null;if(!ptr.size){inst.drag=false;inst.tpT=0;}};
+  const up=e=>{ptr.delete(e.pointerId);pd=0;pa=null;pc=null;if(!ptr.size){inst.drag=false;inst.tpT=Math.max(inst.tp[2],.9);}};   // draaikolk blijft waar je losliet
   cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-  inst.reset=()=>{inst.ox=inst.oy=0;inst.zm=1;inst.rot=0;inst.S=S0.slice();inst.kick();};
+  inst.reset=()=>{inst.ox=inst.oy=0;inst.zm=1;inst.rot=0;inst.S=S0.slice();inst.tpT=0;inst.kick();};
   cv.addEventListener('dblclick',inst.reset);
   // dubbeltik = twee korte tikken met één vinger, zonder slepen (twee vingers loslaten telt niet)
   let lastTap=0,g={n:0,t:0,x:0,y:0,moved:false};
@@ -499,16 +527,19 @@ function auToggle(){const first=!AU.unlocked;auUnlock();if(AU.ctx&&AU.ctx.state!
 document.addEventListener('pointerdown',e=>{if(AU.unlocked)return;if(e.target.closest('#pp,#np'))return;
   auUnlock();if(AU.ctx&&AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});
   if(AU.want&&cur&&tab==='d'&&hasStream(cur)){AU.key=null;auLoad(cur);}},true);
+const ICO={play:'<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.2-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" fill="currentColor"/></svg>',
+  pause:'<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5.5" y="4" width="4.5" height="16" rx="1.2" fill="currentColor"/><rect x="14" y="4" width="4.5" height="16" rx="1.2" fill="currentColor"/></svg>'};
+const ico=(on,px)=>(on?ICO.pause:ICO.play).replace(/width="22" height="22"/,`width="${px||22}" height="${px||22}"`);
 function auUi(){const el=AU.el,pp=$('pp');if(!pp)return npUi();
-  const playing=el&&!el.paused;pp.textContent=playing?'❚❚':'▶';pp.setAttribute('aria-label',playing?'Pauze':'Afspelen');
+  const playing=el&&!el.paused;pp.innerHTML=ico(playing);pp.setAttribute('aria-label',playing?'Pauze':'Afspelen');
   const d=el&&el.duration,t=el?el.currentTime:0;if($('ps')&&!AU.seeking)$('ps').value=d?Math.round(t/d*1000):0;
   if($('pt'))$('pt').textContent=fmtT(t)+(d?' / '+fmtT(d):'');
   if($('pb')){const r=AU.r||{};$('pb').textContent=AU.real?'● echte beat':r.bpm>0?'● '+Math.round(r.bpm)+' bpm':'';}
   npUi();}
-function listUi(){document.querySelectorAll('[data-play]').forEach(b=>{const on=AU.key===b.dataset.play&&AU.el&&!AU.el.paused,i=b.querySelector('i');if(i)i.textContent=on?'❚❚':'▶';});}
+function listUi(){document.querySelectorAll('[data-play]').forEach(b=>{const on=AU.key===b.dataset.play&&AU.el&&!AU.el.paused,i=b.querySelector('i');if(i)i.innerHTML=ico(on,20);});}
 function npUi(){listUi();const np=$('np');if(!np)return;const el=AU.el,r=AU.r;   // speelt verder op andere tabbladen
   const show=!!(el&&r&&(tab!=='d'||!cur||cur.key!==AU.key)&&(!el.paused||el.currentTime>0));
-  np.hidden=!show;if(!show)return;np.textContent=(el.paused?'▶ ':'❚❚ ')+r.title+' · '+r.artist;
+  np.hidden=!show;if(!show)return;np.innerHTML=ico(!el.paused,13)+' '+esc(r.title+' · '+r.artist);
   np.setAttribute('aria-label',el.paused?'Muziek verder spelen':'Muziek pauzeren');}
 [AU.a,AU.b].forEach(el=>['play','pause','timeupdate','loadedmetadata','ended'].forEach(ev=>el.addEventListener(ev,()=>{if(el===AU.el)auUi();})));
 // nummer gedaan: meteen het volgende (ook met vergrendelde gsm), altijd eentje dat zelf kan spelen
@@ -564,7 +595,7 @@ function prevTrack(){const el=AU.el;if(el&&el.currentTime>5){if(AU.key)fbTrack(A
 function playerArea(){           // altijd onze eigen speler; zonder afspeellink: uitleg en een knop naar de pagina
   const box=$('plbox');if(!box||!cur)return;
   if(hasStream(cur)){
-    box.innerHTML=`<div class="pl"><button class="pp" id="pp" aria-label="Afspelen">▶</button><div class="pmid"><input type="range" id="ps" min="0" max="1000" value="0" aria-label="Spoelen"><div class="pinfo"><span id="pt">0:00</span><span id="pb"></span></div></div></div>`;
+    box.innerHTML=`<div class="pl"><button class="pp" id="pp" aria-label="Afspelen">${ico(false)}</button><div class="pmid"><input type="range" id="ps" min="0" max="1000" value="0" aria-label="Spoelen"><div class="pinfo"><span id="pt">0:00</span><span id="pb"></span></div></div></div>`;
     auLoad(cur);
     $('pp').onclick=auToggle;
     const ps=$('ps');ps.oninput=()=>{AU.seeking=true;const el=AU.el;if(el&&el.duration)$('pt').textContent=fmtT(ps.value/1000*el.duration)+' / '+fmtT(el.duration);};
@@ -983,7 +1014,7 @@ function browseList(){
 }
 function rowHtml(r,why){
   const playing=AU.key===r.key&&AU.el&&!AU.el.paused,can=hasStream(r);
-  return `<div class="rowwrap" data-k="${esc(r.key)}"><div class="row"><button class="cv" ${can?`data-play="${esc(r.key)}"`:'disabled'} aria-label="${playing?'Pauze':'Speel'} ${esc(r.title)}"><span style="display:block;width:100%;height:100%;${coverCss(r)}"></span>${can?`<i>${playing?'❚❚':'▶'}</i>`:''}</button>
+  return `<div class="rowwrap" data-k="${esc(r.key)}"><div class="row"><button class="cv" ${can?`data-play="${esc(r.key)}"`:'disabled'} aria-label="${playing?'Pauze':'Speel'} ${esc(r.title)}"><span style="display:block;width:100%;height:100%;${coverCss(r)}"></span>${can?`<i>${ico(playing,20)}</i>`:''}</button>
   <div class="mid"><b><a class="lnk" href="${esc(r.url)}" data-open="${esc(r.url)}">${esc(r.title)}</a></b>
   <span class="sub">${artistsOf(r).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ')}${r.label?` · <button class="lnk" data-l="${esc(r.label)}">${esc(r.label)}</button>`:''}</span>
   <span>${badge(r)} <small>${esc(r.tags.slice(0,3).join(' · '))}</small></span>${why?`<small class="why2">${esc(why)}</small>`:''}</div>
