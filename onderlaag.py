@@ -208,6 +208,7 @@ def fetch(url):
             return r.read(4_000_000).decode('utf-8', 'replace')
     except HTTPError as e:
         if e.code in (429, 503):
+            kv_set('rl_url', url)
             raise RateLimited(str(e.code))
         raise
 
@@ -218,10 +219,8 @@ def fetch_bytes(url, limit=1_500_000):
     try:
         with urlopen(req, timeout=30) as r:
             return r.read(limit)
-    except HTTPError as e:
-        if e.code in (429, 503):
-            raise RateLimited(str(e.code))
-        raise
+    except HTTPError as e:            # geen pauze voor heel de zoeker: dit nummer slaan we gewoon over
+        raise RuntimeError(f'{urlparse(url).netloc} HTTP {e.code}')
 
 
 # ---------------------------------------------------------------- beat uit de mp3
@@ -894,11 +893,11 @@ def do_stream(row, now):
     if r.get('stream') and not r.get('bpm'):
         try:
             bpm, b0 = beat_grid(fetch_bytes(r['stream']))
-        except RateLimited:
-            raise
         except Exception as e:
             bpm, b0 = 0, 0
             kv_set('last_error', f"beat {r['url']}: {e}")
+            run('UPDATE releases SET bpm=-1, beat0=0 WHERE key=?', (r['key'],))
+            return f"beat niet gemeten ({e}): {r.get('artist')} - {r.get('title')}"
         run('UPDATE releases SET bpm=?, beat0=? WHERE key=?', (bpm or -1, b0, r['key']))
         return f"beat: {r.get('artist')} - {r.get('title')}: {round(bpm) if bpm else 'geen vaste beat'}"
     return f"afspeellink vernieuwd: {r.get('artist')} - {r.get('title')}"
@@ -1287,8 +1286,8 @@ def main():
                 break
             try:
                 s = crawl_step()
-            except RateLimited:
-                print('Bandcamp vraagt om te vertragen; ik stop hier.')
+            except RateLimited as e:
+                print(f'Bandcamp vraagt om te vertragen ({e}, {kv_get("rl_url", "")}); ik stop hier.')
                 break
             if s is None:
                 break
