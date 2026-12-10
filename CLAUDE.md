@@ -68,5 +68,5 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 - Op iPhone (Safari) geen tabbladgeluid, dus geen echte beat. Idee: Internet Archive-audio analyseren (CORS onbekend).
 - Statische versie heeft geen live zoeker, geen MusicBrainz-paneel en bewaart likes alleen lokaal.
 - Bandcamp kan GitHub-servers blokkeren. Dan lokaal `--crawl` draaien en `data.json` uploaden.
-- Curatie: eerste ronde staat in `seeds.txt`. Trip-hop en minimal house zijn nog dun. Slap funk, dirty/jackin'/ghetto house toegevoegd (SlapFunk Records e.a.).
+- Curatie: eerste ronde staat in `seeds.txt`. Trip-hop en minimal house zijn nog dun. Slap funk, dirty/jackin'/ghetto house toegevoegd (SlapFunk Records e.a.). Dubstep/dub (Joker, purple sound, deep dubstep: Kapsize, Tectonic, Deep Medi, DMZ, Hyperdub...) toegevoegd, vooral via MusicBrainz (namen zoals Joker, Mala en Kahn zijn dubbelzinnig; de dansfilter houdt niet-dans tegen).
 - Scrapen is een grijs gebied. Houd het bij persoonlijk gebruik, laag tempo en een duidelijke User-Agent.
