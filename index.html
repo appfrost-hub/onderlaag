@@ -826,33 +826,37 @@ function dlog(m){DLOG.push(new Date().toTimeString().slice(0,8)+' '+m+' ['+sesSt
 [AU.a,AU.b].forEach(el=>el.addEventListener('pause',()=>{if(el!==AU.el||el.ended||el.src===SILENT)return;
   if(performance.now()-(AU.tp||0)<800)return;      // pauze door de app zelf (ander nummer laden)
   if(!AU.want){dlog('pauze (door jou)');return;}
-  AU.want=false;AU.sys=performance.now()-(AU.devT||-1e9)>15000;AU.sysT=performance.now();dlog('pauze door de gsm'+(AU.sys?'':' (toestel wisselde, blijft stil)'));}));
+  AU.want=false;AU.sys=performance.now()-(AU.devX||-1e9)>15000;AU.sysT=performance.now();dlog('pauze door de gsm'+(AU.sys?'':' (toestel wisselde, blijft stil)'));}));
 [AU.a,AU.b].forEach(el=>el.addEventListener('play',()=>{if(el===AU.el&&el.src!==SILENT)dlog('speelt');}));
 // Is er een onderbreking (gesprek, Siri)? De audiosessie (iOS 16.4+) of de stille context AU.det staat dan op 'interrupted'.
 const asBusy=()=>{const as=navigator.audioSession;return !!(as&&as.state==='interrupted');};
 const isInt=()=>asBusy()||!!(AU.det&&AU.det.state==='interrupted');
 function detCheck(ev){const now=performance.now(),d=AU.det,busy=isInt();
   if(ev&&ev.type==='statechange')dlog('verandering: '+(ev.target===d?'context':'sessie'));
-  if(busy&&!AU.call){AU.call=true;dlog('onderbreking begint');
+  if(busy&&!AU.call){AU.call=true;AU.callStart=now;dlog('onderbreking begint');
     // speelt de muziek nog (bv. zelf bellen), dan zetten wij ze stil
     if(AU.el&&!AU.el.paused&&AU.want){AU.tp=now;AU.el.pause();AU.want=false;AU.sys=true;AU.sysT=now;dlog('muziek stilgezet voor de onderbreking');}}
   if(busy)return;              // tijdens beltoon en gesprek nooit zelf iets aanzetten
-  if(AU.call){AU.call=false;dlog('onderbreking voorbij');resumeSys(900);return;}
+  if(AU.call){AU.call=false;AU.callEnd=now;dlog('onderbreking voorbij');resumeSys(900);return;}
   if(d&&d.state==='suspended'&&d.resume)d.resume().catch(()=>{});}
 // muziek terug aanzetten; lukt het niet meteen, nog drie keer proberen (en anders blijft een tik op de afspeelknop of het vergrendelscherm werken)
 function resumeSys(ms,n=0){setTimeout(()=>{if(!AU.sys||!AU.el||!AU.el.paused)return;
-  if(performance.now()-(AU.devT||-1e9)<15000){dlog('niet hervatten: geluid wisselde net van toestel');AU.sys=false;return;}
-  if(isInt()&&!(n>0&&!document.hidden)){dlog('nog bezig, niet hervatten');return;}
+  if(performance.now()-(AU.devX||-1e9)<15000){dlog('niet hervatten: oortjes/CarPlay los');AU.sys=false;return;}
+  if(isInt()&&!(n>0&&!document.hidden)){dlog('nog bezig, niet hervatten');if(n<20)resumeSys(3000,n+1);return;}
   const el=AU.el;AU.want=true;AU.tp=0;
-  el.play().then(()=>{AU.sys=false;dlog('hervat');auUi();}).catch(e=>{AU.want=false;dlog('hervatten mislukt: '+(e&&e.name||e));if(n<3)resumeSys(1500,n+1);});},ms);}
+  el.play().then(()=>{AU.sys=false;dlog('hervat');auUi();}).catch(e=>{AU.want=false;dlog('hervatten mislukt: '+(e&&e.name||e));if(n<20)resumeSys(n<3?1500:3000,n+1);});},ms);}
 // terug in de app: dan is het gesprek voorbij; context opnieuw starten en verder spelen
 // Alleen na een echte onderbreking (gesprek, Siri). Stopte de muziek om een andere reden (CarPlay of oortjes los),
 // dan blijft ze stil tot jij op afspelen tikt.
 function back(why){dlog(why);if(!AU.sys||!AU.call)return;const d=AU.det;if(d&&d.state!=='running'&&d.resume)d.resume().catch(()=>{});
   setTimeout(()=>{if(asBusy())return;AU.call=false;resumeSys(0,1);},1500);}
 // ander geluidstoestel (CarPlay, bluetooth, oortjes in of uit): pauzeren, zodat er niets in je broekzak blijft spelen
-try{if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>{AU.devT=performance.now();
-  dlog('geluid wisselt van toestel');if(AU.el&&!AU.el.paused){AU.want=false;AU.sys=false;AU.call=false;AU.tp=performance.now();AU.el.pause();auUi();dlog('gepauzeerd (CarPlay/oortjes)');}});}catch(e){}
+try{if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>{AU.devT=performance.now();dlog('geluid wisselt van toestel');
+  // bij een gesprek wisselt het geluid ook van toestel (oortjes/CarPlay gaan naar bellen): dat is geen 'los', dus even afwachten
+  setTimeout(()=>{const now=performance.now();
+    if(isInt()||AU.call||now-(AU.callEnd||-1e9)<10000||now-(AU.callStart||-1e9)<10000){dlog('toestelwissel door gesprek: genegeerd');return;}
+    AU.devX=now;AU.sys=false;
+    if(AU.el&&!AU.el.paused){AU.want=false;AU.call=false;AU.tp=now;AU.el.pause();auUi();dlog('gepauzeerd (CarPlay/oortjes)');}},1200);});}catch(e){}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){dlog('app naar achtergrond');detCheck();}else back('app terug open');});
 window.addEventListener('pageshow',()=>back('pagina terug'));
 // bediening op het vergrendelscherm en in het meldingencentrum
