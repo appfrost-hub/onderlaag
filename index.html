@@ -504,6 +504,12 @@ function auUnlock(){            // binnen een tik: iPhone laat daarna ook automa
   const b=AU.b;if(!b.src||b.src===location.href)b.src=SILENT;b.muted=true;   // reserve-speler alvast vrijgeven, zonder geluid
   b.play().then(()=>{if(AU.el!==b)b.pause();b.muted=false;}).catch(()=>{b.muted=false;});
 }
+// Veiligheid: lukt laden een paar keer na elkaar niet (geen internet, verlopen links) of springen nummers te snel door,
+// dan stoppen we in plaats van razendsnel door alle nummers te gaan. Opnieuw proberen = op afspelen tikken.
+function auGuard(why,r){const now=Date.now();AU.errs=(AU.errs||[]).filter(t=>now-t<45000);AU.errs.push(now);dlog(why);
+  if(navigator.onLine===false||AU.errs.length>=3){AU.want=false;AU.stop=navigator.onLine===false?'Geen internet':'Muziek laadt even niet';
+    dlog('gestopt: '+AU.stop);auUi();return false;}
+  if(r)AU.fail[r.key]=1;return true;}
 function auLoad(r){               // laadt het nummer van deze kaart (eerst met echte beat, anders zonder)
   if(AU.key===r.key)return;
   if(AU.key&&AU.hist[AU.hist.length-1]!==AU.key){AU.hist.push(AU.key);if(AU.hist.length>50)AU.hist.shift();}   // voor de terugknop
@@ -511,7 +517,8 @@ function auLoad(r){               // laadt het nummer van deze kaart (eerst met 
   [AU.a,AU.b].forEach(el=>{el.pause();});
   AU.key=r.key;AU.r=r;AU.real=false;mediaSession(r);
   const tryPlain=()=>{if(AU.key!==r.key)return;AU.el=AU.b;AU.real=false;AU.b.src=r.stream;AU.b.load();
-    AU.b.onerror=()=>{if(AU.key!==r.key)return;AU.fail[r.key]=1;AU.key=null;AU.el=null;   // link werkt niet (meer): meteen het volgende
+    AU.b.onerror=()=>{if(AU.key!==r.key)return;AU.key=null;AU.el=null;   // link werkt niet (meer): het volgende, maar nooit eindeloos
+      if(!auGuard('link werkt niet: '+r.title,r))return;
       if(cur&&cur.key===r.key&&tab==='d'){if(AU.want)next(false,true);else playerArea();}};
     if(AU.want)AU.b.play().catch(()=>{});auUi();};
   const host=(r.stream.match(/^https?:\/\/([^/]+)/)||[])[1]||'';
@@ -522,7 +529,9 @@ function auLoad(r){               // laadt het nummer van deze kaart (eerst met 
 }
 function auToggle(){const first=!AU.unlocked;auUnlock();if(AU.ctx&&AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});
   if(first&&AU.an&&cur&&hasStream(cur)){AU.want=true;AU.key=null;auLoad(cur);return;}   // eerste tik: opnieuw laden mét echte beat
-  if(!AU.el)return;AU.sys=false;if(AU.el.paused){AU.want=true;AU.el.play().catch(()=>{});}else{AU.want=false;AU.el.pause();}auUi();}
+  AU.errs=[];AU.nx=[];AU.stop='';
+  if(!AU.el){if(cur&&hasStream(cur)){AU.want=true;AU.key=null;auLoad(cur);}return;}
+  AU.sys=false;if(AU.el.paused){AU.want=true;AU.el.play().catch(()=>{});}else{AU.want=false;AU.el.pause();}auUi();}
 // eerste tik ergens in de app: geluid vrijgeven en het nummer van de kaart meteen starten
 document.addEventListener('pointerdown',e=>{if(AU.unlocked)return;if(e.target.closest('#pp,#np'))return;
   auUnlock();if(AU.ctx&&AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});
@@ -534,7 +543,7 @@ function auUi(){const el=AU.el,pp=$('pp');if(!pp)return npUi();
   const playing=el&&!el.paused;pp.innerHTML=ico(playing);pp.setAttribute('aria-label',playing?'Pauze':'Afspelen');
   const d=el&&el.duration,t=el?el.currentTime:0;if($('ps')&&!AU.seeking)$('ps').value=d?Math.round(t/d*1000):0;
   if($('pt'))$('pt').textContent=fmtT(t)+(d?' / '+fmtT(d):'');
-  if($('pb')){const r=AU.r||{};$('pb').textContent=AU.real?'● echte beat':r.bpm>0?'● '+Math.round(r.bpm)+' bpm':'';}
+  if($('pb')){const r=AU.r||{};$('pb').textContent=AU.stop&&!playing?AU.stop+' · tik op afspelen':AU.real?'● echte beat':r.bpm>0?'● '+Math.round(r.bpm)+' bpm':'';}
   npUi();}
 function listUi(){document.querySelectorAll('[data-play]').forEach(b=>{const on=AU.key===b.dataset.play&&AU.el&&!AU.el.paused,i=b.querySelector('i');if(i)i.innerHTML=ico(on,20);});}
 function npUi(){listUi();const np=$('np');if(!np)return;const el=AU.el,r=AU.r;   // speelt verder op andere tabbladen
@@ -548,7 +557,12 @@ function autoNext(listened,full){const prev=AU.r;if(prev&&listened){heardAdd(pre
   const ap=pool().filter(r=>hasStream(r)&&r.key!==AU.key),x=recNext(ap,prev)||choose(ap,true,prev);if(!x)return;
   if(AU.key)markSeen(AU.key);cur=x;remember(x);AU.want=true;
   if(tab==='d')render();else{auLoad(x);npUi();}}
-[AU.a,AU.b].forEach(el=>el.addEventListener('ended',()=>{if(el!==AU.el||el.src===SILENT)return;autoNext(true,true);}));
+[AU.a,AU.b].forEach(el=>el.addEventListener('ended',()=>{if(el!==AU.el||el.src===SILENT)return;
+  const now=Date.now();AU.nx=(AU.nx||[]).filter(t=>now-t<60000);AU.nx.push(now);      // vanzelf verder: hoogstens 6 per minuut
+  if(AU.nx.length>6){AU.want=false;AU.stop='Gepauzeerd';dlog('te snel door nummers: gestopt');auUi();return;}
+  if(!(el.currentTime>20)){AU.key=null;AU.el=null;if(!auGuard('nummer stopte meteen: '+(AU.r?AU.r.title:''),AU.r))return;autoNext(false);return;}   // kapotte of lege mp3
+  autoNext(true,true);}));
+[AU.a,AU.b].forEach(el=>el.addEventListener('timeupdate',()=>{if(el===AU.el&&el.currentTime>10&&(AU.errs&&AU.errs.length||AU.stop)){AU.errs=[];AU.stop='';}}));
 // Logboek van wat de gsm met het geluid doet (Bronnen > Geluid-logboek): zo zien we op een echte iPhone wat er
 // gebeurt bij bellen, Siri en CarPlay. Blijft bewaard (laatste 80 regels), alleen op dit toestel.
 const DLOG=(()=>{try{return JSON.parse(localStorage.getItem('dlog')||'[]');}catch(e){return [];}})();
@@ -560,7 +574,7 @@ function dlog(m){DLOG.push(new Date().toTimeString().slice(0,8)+' '+m+' ['+sesSt
 [AU.a,AU.b].forEach(el=>el.addEventListener('pause',()=>{if(el!==AU.el||el.ended||el.src===SILENT)return;
   if(performance.now()-(AU.tp||0)<800)return;      // pauze door de app zelf (ander nummer laden)
   if(!AU.want){dlog('pauze (door jou)');return;}
-  AU.want=false;AU.sys=true;AU.sysT=performance.now();dlog('pauze door de gsm');}));
+  AU.want=false;AU.sys=performance.now()-(AU.devT||-1e9)>15000;AU.sysT=performance.now();dlog('pauze door de gsm'+(AU.sys?'':' (toestel wisselde, blijft stil)'));}));
 [AU.a,AU.b].forEach(el=>el.addEventListener('play',()=>{if(el===AU.el&&el.src!==SILENT)dlog('speelt');}));
 // Is er een onderbreking (gesprek, Siri)? De audiosessie (iOS 16.4+) of de stille context AU.det staat dan op 'interrupted'.
 const asBusy=()=>{const as=navigator.audioSession;return !!(as&&as.state==='interrupted');};
@@ -570,20 +584,23 @@ function detCheck(ev){const now=performance.now(),d=AU.det,busy=isInt();
   if(busy&&!AU.call){AU.call=true;dlog('onderbreking begint');
     // speelt de muziek nog (bv. zelf bellen), dan zetten wij ze stil
     if(AU.el&&!AU.el.paused&&AU.want){AU.tp=now;AU.el.pause();AU.want=false;AU.sys=true;AU.sysT=now;dlog('muziek stilgezet voor de onderbreking');}}
-  if(busy){
-    // de iPhone zet de context na een gesprek niet altijd zelf terug: zelf proberen (lukt pas als het gesprek voorbij is)
-    if(d&&d.state==='interrupted'&&d.resume&&!asBusy()&&now-(AU.rt||0)>2500){AU.rt=now;d.resume().then(()=>{if(d.state==='running')detCheck();}).catch(()=>{});}
-    return;}
+  if(busy)return;              // tijdens beltoon en gesprek nooit zelf iets aanzetten
   if(AU.call){AU.call=false;dlog('onderbreking voorbij');resumeSys(900);return;}
   if(d&&d.state==='suspended'&&d.resume)d.resume().catch(()=>{});}
 // muziek terug aanzetten; lukt het niet meteen, nog drie keer proberen (en anders blijft een tik op de afspeelknop of het vergrendelscherm werken)
 function resumeSys(ms,n=0){setTimeout(()=>{if(!AU.sys||!AU.el||!AU.el.paused)return;
+  if(performance.now()-(AU.devT||-1e9)<15000){dlog('niet hervatten: geluid wisselde net van toestel');AU.sys=false;return;}
   if(isInt()&&!(n>0&&!document.hidden)){dlog('nog bezig, niet hervatten');return;}
   const el=AU.el;AU.want=true;AU.tp=0;
   el.play().then(()=>{AU.sys=false;dlog('hervat');auUi();}).catch(e=>{AU.want=false;dlog('hervatten mislukt: '+(e&&e.name||e));if(n<3)resumeSys(1500,n+1);});},ms);}
 // terug in de app: dan is het gesprek voorbij; context opnieuw starten en verder spelen
-function back(why){dlog(why);if(!AU.sys)return;const d=AU.det;if(d&&d.state!=='running'&&d.resume)d.resume().catch(()=>{});
-  AU.call=false;resumeSys(700,1);}
+// Alleen na een echte onderbreking (gesprek, Siri). Stopte de muziek om een andere reden (CarPlay of oortjes los),
+// dan blijft ze stil tot jij op afspelen tikt.
+function back(why){dlog(why);if(!AU.sys||!AU.call)return;const d=AU.det;if(d&&d.state!=='running'&&d.resume)d.resume().catch(()=>{});
+  setTimeout(()=>{if(asBusy())return;AU.call=false;resumeSys(0,1);},1500);}
+// ander geluidstoestel (CarPlay, bluetooth, oortjes in of uit): pauzeren, zodat er niets in je broekzak blijft spelen
+try{if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>{AU.devT=performance.now();
+  dlog('geluid wisselt van toestel');if(AU.el&&!AU.el.paused){AU.want=false;AU.sys=false;AU.call=false;AU.tp=performance.now();AU.el.pause();auUi();dlog('gepauzeerd (CarPlay/oortjes)');}});}catch(e){}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){dlog('app naar achtergrond');detCheck();}else back('app terug open');});
 window.addEventListener('pageshow',()=>back('pagina terug'));
 // bediening op het vergrendelscherm en in het meldingencentrum
