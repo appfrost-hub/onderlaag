@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="nl"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Onderlaag</title>
+<title>Bassment</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#f1efe8">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Onderlaag">
+<meta name="apple-mobile-web-app-title" content="Bassment">
 <style>
 /* Ontwerp "poster": licht papier, zwarte lijnen van 2px, vette koppen, mono labels, felgroen accent */
 :root{--bg:#f1efe8;--ink:#0b0b0b;--muted:#5d5a52;--panel:#f1efe8;--line:#0b0b0b;--acc:#c6ff3d;--like:#0b0b0b;--skip:#d8352a;--glow:#0b0b0b;
@@ -117,7 +117,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;background:var(--acc)
 .trow.sum{background:var(--acc)}.trow.sum b{font-size:1.25rem;letter-spacing:-.03em}
 .fine{display:block;padding:8px 10px;border-top:2px solid var(--ink);font-size:.72rem;color:var(--muted);line-height:1.45}
 </style></head><body><main>
-<header><h1>Onderlaag</h1><button class="np" id="np" hidden aria-label="Muziek pauzeren"></button><span class="count" id="cnt"></span></header>
+<header><h1>Bassment</h1><button class="np" id="np" hidden aria-label="Muziek pauzeren"></button><span class="count" id="cnt"></span></header>
 <div id="view"></div>
 </main>
 <nav class="tabs" aria-label="Hoofdmenu"><div>
@@ -127,6 +127,258 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;background:var(--acc)
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* ===== talen: NL, EN, FR, DE, ES, 中文 =====
+   Standaard de taal van de gsm (anders Engels); kiezen in Bronnen (localStorage 'lang').
+   Sleutel = de Nederlandse tekst; per sleutel [en, fr, de, es, zh]. {0} {1} = ingevulde waarden. Ontbreekt een vertaling: Nederlands. */
+const LANGS=[['nl','Nederlands'],['en','English'],['fr','Français'],['de','Deutsch'],['es','Español'],['zh','中文']];
+const LI={en:0,fr:1,de:2,es:3,zh:4};
+const guessLang=()=>{for(const l of (navigator.languages||[navigator.language||''])){const k=String(l).slice(0,2).toLowerCase();if(k==='nl'||LI[k]!==undefined)return k;}return 'en';};
+let LANG=localStorage.getItem('lang');if(!LANGS.some(x=>x[0]===LANG))LANG=guessLang();
+const LOC=()=>({nl:'nl-BE',en:'en-GB',fr:'fr-FR',de:'de-DE',es:'es-ES',zh:'zh-CN'})[LANG];
+const tx=(s,...a)=>{const x=LANG==='nl'?s:((TR[s]||[])[LI[LANG]]||s);return a.length?x.replace(/\{(\d)\}/g,(m,i)=>a[i]):x;};
+const TR={
+'Ontdek':['Discover','Découvrir','Entdecken','Descubrir','发现'],
+'Bladeren':['Browse','Parcourir','Stöbern','Explorar','浏览'],
+'Bewaard':['Saved','Favoris','Gespeichert','Guardados','已收藏'],
+'Mand':['Cart','Panier','Korb','Cesta','购物车'],
+'Bronnen':['Sources','Sources','Quellen','Fuentes','来源'],
+'Hoofdmenu':['Main menu','Menu principal','Hauptmenü','Menú principal','主菜单'],
+'Wat wil je doen met dit nummer?':['What do you want to do with this track?','Que veux-tu faire de ce morceau ?','Was willst du mit diesem Track machen?','¿Qué quieres hacer con este tema?','你想怎么处理这首曲子？'],
+'Taal':['Language','Langue','Sprache','Idioma','语言'],
+'Origineel (niet omrekenen)':['Original (no conversion)','Original (pas de conversion)','Original (nicht umrechnen)','Original (sin convertir)','原始币种（不换算）'],
+'€ euro':['€ euro','€ euro','€ Euro','€ euro','€ 欧元'],
+'$ dollar':['$ dollar','$ dollar','$ Dollar','$ dólar','$ 美元'],
+'£ pond':['£ pound','£ livre','£ Pfund','£ libra','£ 英镑'],
+'CHF Zwitserse frank':['CHF Swiss franc','CHF franc suisse','CHF Schweizer Franken','CHF franco suizo','CHF 瑞士法郎'],
+'CA$ Canadese dollar':['CA$ Canadian dollar','CA$ dollar canadien','CA$ Kanadischer Dollar','CA$ dólar canadiense','CA$ 加元'],
+'A$ Australische dollar':['A$ Australian dollar','A$ dollar australien','A$ Australischer Dollar','A$ dólar australiano','A$ 澳元'],
+'¥ yen':['¥ yen','¥ yen','¥ Yen','¥ yen','¥ 日元'],
+'SEK Zweedse kroon':['SEK Swedish krona','SEK couronne suédoise','SEK Schwedische Krone','SEK corona sueca','SEK 瑞典克朗'],
+'NOK Noorse kroon':['NOK Norwegian krone','NOK couronne norvégienne','NOK Norwegische Krone','NOK corona noruega','NOK 挪威克朗'],
+'DKK Deense kroon':['DKK Danish krone','DKK couronne danoise','DKK Dänische Krone','DKK corona danesa','DKK 丹麦克朗'],
+'zł zloty':['zł zloty','zł zloty','zł Złoty','zł esloti','zł 兹罗提'],
+'gratis luisteren':['free to stream','écoute gratuite','kostenlos hören','escucha gratis','免费试听'],
+'gratis download':['free download','téléchargement gratuit','Gratis-Download','descarga gratis','免费下载'],
+'gratis':['free','gratuit','gratis','gratis','免费'],
+'naam je prijs':['name your price','prix libre','Preis frei wählbar','pon tu precio','自定价格'],
+'vanaf {0}':['from {0}','dès {0}','ab {0}','desde {0}','{0} 起'],
+'uitverkocht':['sold out','épuisé','ausverkauft','agotado','售罄'],
+'prijs onbekend':['price unknown','prix inconnu','Preis unbekannt','precio desconocido','价格未知'],
+'onder 100':['under 100','moins de 100','unter 100','menos de 100','100 以下'],
+'Eigen bereik…':['Custom range…','Plage perso…','Eigener Bereich…','Rango propio…','自定义范围…'],
+'Tempo kiezen (BPM)':['Choose tempo (BPM)','Choisir le tempo (BPM)','Tempo wählen (BPM)','Elegir tempo (BPM)','选择速度（BPM）'],
+'van':['from','de','von','de','从'],
+'tot':['to','à','bis','a','到'],
+'Eén vast tempo? Vul twee keer hetzelfde in, bv. 140 en 140.':['One fixed tempo? Enter the same value twice, e.g. 140 and 140.','Un seul tempo ? Entre deux fois la même valeur, p. ex. 140 et 140.','Ein festes Tempo? Zweimal denselben Wert eingeben, z. B. 140 und 140.','¿Un tempo fijo? Escribe el mismo valor dos veces, p. ej. 140 y 140.','只要一个固定速度？两栏填同一个数，例如 140 和 140。'],
+'Toon nummers':['Show tracks','Voir les morceaux','Tracks zeigen','Ver temas','显示曲目'],
+'Toon {0} nummers':['Show {0} tracks','Voir {0} morceaux','{0} Tracks zeigen','Ver {0} temas','显示 {0} 首曲目'],
+'Tempofilter wissen':['Clear tempo filter','Effacer le filtre tempo','Tempofilter löschen','Quitar filtro de tempo','清除速度筛选'],
+'Tagfilter wissen':['Clear tag filter','Effacer le filtre de tags','Tagfilter löschen','Quitar filtro de etiquetas','清除标签筛选'],
+'Annuleren':['Cancel','Annuler','Abbrechen','Cancelar','取消'],
+'Geen internet':['No internet','Pas d’internet','Kein Internet','Sin internet','没有网络'],
+'Muziek laadt even niet':['Music won’t load right now','La musique ne charge pas','Musik lädt gerade nicht','La música no carga ahora','音乐暂时无法加载'],
+'Gepauzeerd':['Paused','En pause','Pausiert','En pausa','已暂停'],
+'Pauze':['Pause','Pause','Pause','Pausa','暂停'],
+'Afspelen':['Play','Lecture','Abspielen','Reproducir','播放'],
+'Speel':['Play','Écouter','Abspielen','Reproducir','播放'],
+'tik op afspelen':['tap play','touche lecture','tippe auf Abspielen','toca reproducir','点播放'],
+'echte beat':['real beat','vrai beat','echter Beat','beat real','真实节拍'],
+'Muziek verder spelen':['Resume music','Reprendre la musique','Musik fortsetzen','Seguir la música','继续播放'],
+'Muziek pauzeren':['Pause music','Mettre la musique en pause','Musik pausieren','Pausar la música','暂停音乐'],
+'Spoelen':['Seek','Avancer','Spulen','Avanzar','拖动进度'],
+'Nog niet te beluisteren: de zoeker haalt de muziek binnenkort op.':['Not playable yet: the crawler will fetch the music soon.','Pas encore écoutable : le robot récupère la musique bientôt.','Noch nicht abspielbar: der Crawler holt die Musik bald.','Aún no se puede escuchar: el buscador traerá la música pronto.','暂时无法播放：爬虫很快会抓取音乐。'],
+'Vertrouwd':['Familiar','Familier','Vertraut','Familiar','熟悉'],
+'Gebalanceerd':['Balanced','Équilibré','Ausgewogen','Equilibrado','均衡'],
+'Avontuurlijk':['Adventurous','Aventureux','Abenteuerlich','Aventurero','冒险'],
+'samen {0}':['both {0}','tous deux {0}','beide {0}','ambos {0}','同为 {0}'],
+'zelfde tempo ({0} bpm)':['same tempo ({0} bpm)','même tempo ({0} bpm)','gleiches Tempo ({0} bpm)','mismo tempo ({0} bpm)','速度相同（{0} bpm）'],
+'klinkt gelijkaardig, ander genre':['sounds similar, other genre','son proche, autre genre','klingt ähnlich, anderes Genre','suena parecido, otro género','听感相似，风格不同'],
+'zelfde energie en groove':['same energy and groove','même énergie et groove','gleiche Energie und Groove','misma energía y groove','能量和律动相同'],
+'zelfde label':['same label','même label','gleiches Label','mismo sello','同一厂牌'],
+'zelfde artiest':['same artist','même artiste','gleicher Artist','mismo artista','同一艺人'],
+'label uit dezelfde scène':['label from the same scene','label de la même scène','Label aus derselben Szene','sello de la misma escena','同一圈子的厂牌'],
+'nieuwe artiest voor jou':['new artist for you','artiste nouveau pour toi','neuer Artist für dich','artista nuevo para ti','对你来说是新艺人'],
+'maar {0} supporters':['only {0} supporters','seulement {0} soutiens','nur {0} Supporter','solo {0} seguidores','仅 {0} 位支持者'],
+'nog onontdekt':['still undiscovered','encore inconnu','noch unentdeckt','aún por descubrir','尚未被发现'],
+'klein label':['small label','petit label','kleines Label','sello pequeño','小厂牌'],
+'Past bij wat je net hoorde':['Fits what you just heard','Va avec ce que tu viens d’écouter','Passt zu dem, was du gerade gehört hast','Encaja con lo que acabas de oír','与你刚听的相配'],
+'Lijkt op “{0}”':['Like “{0}”','Proche de « {0} »','Ähnlich wie „{0}“','Parecido a «{0}»','类似“{0}”'],
+'Meer zoals dit':['More like this','Plus comme ça','Mehr davon','Más como esto','多来点这样的'],
+'zoekt meer in deze richting':['looks for more in this direction','cherche plus dans cette direction','sucht mehr in diese Richtung','busca más en esta dirección','朝这个方向多找'],
+'Bewaar voor later':['Save for later','Garder pour plus tard','Für später merken','Guardar para luego','稍后再听'],
+'komt in Bewaard onder Later':['goes to Saved under Later','va dans Favoris sous Plus tard','landet in Gespeichert unter Später','va a Guardados en Luego','放到“已收藏”的“稍后”中'],
+'Minder zoals dit nummer':['Less like this track','Moins comme ce morceau','Weniger wie dieser Track','Menos como este tema','少推荐类似的'],
+'Niet mijn smaak':['Not my taste','Pas mon goût','Nicht mein Geschmack','No es mi estilo','不合我口味'],
+'dit nummer en gelijkaardige zakken weg':['this track and similar ones drop away','ce morceau et les similaires disparaissent','dieser und ähnliche Tracks rutschen weg','este tema y los parecidos bajan','这首及类似曲目会被降低'],
+'Minder van deze artiest':['Less from this artist','Moins de cet artiste','Weniger von diesem Artist','Menos de este artista','少推这位艺人'],
+'een paar weken minder vaak':['less often for a few weeks','moins souvent pendant quelques semaines','ein paar Wochen seltener','menos durante unas semanas','几周内减少出现'],
+'Nooit deze artiest':['Never this artist','Jamais cet artiste','Nie dieser Artist','Nunca este artista','不再推荐这位艺人'],
+'tot je het terugzet in Bewaard':['until you undo it in Saved','jusqu’à ce que tu l’annules dans Favoris','bis du es in Gespeichert zurücksetzt','hasta que lo deshagas en Guardados','直到你在“已收藏”里恢复'],
+'Vrije ontdekking: gekozen voor variatie.':['Free discovery: picked for variety.','Découverte libre : choisi pour varier.','Freie Entdeckung: für Abwechslung gewählt.','Descubrimiento libre: elegido para variar.','自由发现：为了多样性而选。'],
+'Vrije ontdekking. Bewaar minstens {0} nummers, dan komen er aanbevelingen op jouw smaak.':['Free discovery. Save at least {0} tracks to get recommendations for your taste.','Découverte libre. Garde au moins {0} morceaux pour recevoir des recommandations à ton goût.','Freie Entdeckung. Speichere mindestens {0} Tracks, dann gibt es Empfehlungen nach deinem Geschmack.','Descubrimiento libre. Guarda al menos {0} temas y tendrás recomendaciones a tu gusto.','自由发现。收藏至少 {0} 首曲目，就会有符合你口味的推荐。'],
+'Uit Later halen':['Remove from Later','Retirer de Plus tard','Aus Später entfernen','Quitar de Luego','从“稍后”中移除'],
+'Aanbevelingen:':['Recommendations:','Recommandations :','Empfehlungen:','Recomendaciones:','推荐：'],
+'Sluiten':['Close','Fermer','Schließen','Cerrar','关闭'],
+'Aanbevolen voor jou':['Recommended for you','Recommandé pour toi','Für dich empfohlen','Recomendado para ti','为你推荐'],
+'Bewaar minstens {0} nummers (of luister ze helemaal uit), dan stellen we hier een gevarieerde reeks voor op jouw smaak.':['Save at least {0} tracks (or listen to them all the way through) and we’ll suggest a varied set for your taste here.','Garde au moins {0} morceaux (ou écoute-les jusqu’au bout) et on te proposera ici une sélection variée à ton goût.','Speichere mindestens {0} Tracks (oder hör sie ganz durch), dann schlagen wir hier eine abwechslungsreiche Auswahl vor.','Guarda al menos {0} temas (o escúchalos enteros) y aquí te propondremos una selección variada a tu gusto.','收藏至少 {0} 首曲目（或完整听完），我们就会在这里推荐一组多样的曲目。'],
+'Nieuwe reeks':['New set','Nouvelle sélection','Neue Auswahl','Nueva selección','换一组'],
+'Nog niets gevonden dat past. Er komt elke paar uur nieuwe muziek bij.':['Nothing that fits yet. New music arrives every few hours.','Rien qui colle pour l’instant. De la nouvelle musique arrive toutes les quelques heures.','Noch nichts Passendes. Alle paar Stunden kommt neue Musik dazu.','Aún nada que encaje. Llega música nueva cada pocas horas.','暂时没有合适的。每隔几小时就会有新音乐。'],
+'nog niet':['not yet','pas encore','noch nicht','todavía no','尚未'],
+'Artiest':['Artist','Artiste','Artist','Artista','艺人'],
+'Label':['Label','Label','Label','Sello','厂牌'],
+'Tag':['Tag','Tag','Tag','Etiqueta','标签'],
+'Zoek':['Search','Recherche','Suche','Buscar','搜索'],
+'Kon de gegevens niet laden.':['Could not load the data.','Impossible de charger les données.','Daten konnten nicht geladen werden.','No se pudieron cargar los datos.','无法加载数据。'],
+'{0} releases':['{0} releases','{0} sorties','{0} Releases','{0} lanzamientos','{0} 张发行'],
+'Alle':['All','Tout','Alle','Todo','全部'],
+'FREE':['FREE','GRATUIT','GRATIS','GRATIS','免费'],
+'Tot ±5':['Up to ±5','Jusqu’à ±5','Bis ±5','Hasta ±5','±5 以内'],
+'Tagfilter aanpassen':['Edit tag filter','Modifier le filtre de tags','Tagfilter ändern','Editar filtro de etiquetas','修改标签筛选'],
+'Filter wissen':['Clear filter','Effacer le filtre','Filter löschen','Quitar filtro','清除筛选'],
+'Genre':['Genre','Genre','Genre','Género','风格'],
+'Tempo':['Tempo','Tempo','Tempo','Tempo','速度'],
+'Prijs':['Price','Prix','Preis','Precio','价格'],
+'{0} nummers met deze keuze wachten nog op hun muziek.':['{0} tracks matching this choice are still waiting for their music.','{0} morceaux de cette sélection attendent encore leur musique.','{0} Tracks mit dieser Auswahl warten noch auf ihre Musik.','{0} temas con esta selección aún esperan su música.','符合此筛选的 {0} 首曲目还在等待音频。'],
+'{0} nummers wachten nog op hun muziek.':['{0} tracks are still waiting for their music.','{0} morceaux attendent encore leur musique.','{0} Tracks warten noch auf ihre Musik.','{0} temas aún esperan su música.','{0} 首曲目还在等待音频。'],
+'De zoeker haalt die op de achtergrond op; elke paar uur komen er honderden bij.':['The crawler fetches them in the background; hundreds are added every few hours.','Le robot les récupère en arrière-plan ; des centaines arrivent toutes les quelques heures.','Der Crawler holt sie im Hintergrund; alle paar Stunden kommen Hunderte dazu.','El buscador las trae en segundo plano; cada pocas horas llegan cientos.','爬虫会在后台抓取；每隔几小时就会新增数百首。'],
+'Filters wissen':['Clear filters','Effacer les filtres','Filter löschen','Quitar filtros','清除所有筛选'],
+'Niets (meer) gevonden voor deze keuze.':['Nothing (more) found for this choice.','Plus rien trouvé pour ce choix.','Nichts (mehr) für diese Auswahl gefunden.','No se encontró nada (más) para esta selección.','此筛选下没有（更多）结果。'],
+'Niets meer in deze selectie.':['Nothing left in this selection.','Plus rien dans cette sélection.','Nichts mehr in dieser Auswahl.','No queda nada en esta selección.','此选择中已没有内容。'],
+'Nog geen releases.':['No releases yet.','Pas encore de sorties.','Noch keine Releases.','Aún no hay lanzamientos.','还没有发行。'],
+'Van {0} releases is de prijs nog niet bekend; de zoeker haalt die op de achtergrond op.':['The price of {0} releases is not known yet; the crawler fetches it in the background.','Le prix de {0} sorties n’est pas encore connu ; le robot le récupère en arrière-plan.','Bei {0} Releases ist der Preis noch unbekannt; der Crawler holt ihn im Hintergrund.','El precio de {0} lanzamientos aún no se conoce; el buscador lo trae en segundo plano.','有 {0} 张发行的价格未知；爬虫会在后台获取。'],
+'De zoeker kijkt nu op MusicBrainz naar deze artiest en zijn labels.':['The crawler is now checking MusicBrainz for this artist and their labels.','Le robot cherche maintenant cet artiste et ses labels sur MusicBrainz.','Der Crawler sucht jetzt auf MusicBrainz nach diesem Artist und seinen Labels.','El buscador está mirando en MusicBrainz a este artista y sus sellos.','爬虫正在 MusicBrainz 上查找这位艺人及其厂牌。'],
+'De zoeker blijft op de achtergrond nieuwe releases zoeken.':['The crawler keeps looking for new releases in the background.','Le robot continue de chercher de nouvelles sorties en arrière-plan.','Der Crawler sucht im Hintergrund weiter nach neuen Releases.','El buscador sigue buscando lanzamientos nuevos en segundo plano.','爬虫会在后台持续寻找新发行。'],
+'Er komen elke dag nieuwe bij.':['New ones are added every day.','De nouvelles arrivent chaque jour.','Jeden Tag kommen neue dazu.','Cada día llegan nuevos.','每天都有新的加入。'],
+'Toon de {0} al geziene opnieuw':['Show the {0} already seen again','Revoir les {0} déjà vus','Die {0} schon gesehenen erneut zeigen','Volver a mostrar los {0} ya vistos','重新显示已看过的 {0} 首'],
+'Opnieuw beginnen':['Start over','Recommencer','Neu beginnen','Empezar de nuevo','重新开始'],
+'Albumcover':['Album cover','Pochette','Albumcover','Portada','专辑封面'],
+'Visuele animatie: sleep met één vinger om te vervormen, twee vingers om te verschuiven, zoomen en draaien':['Visual animation: drag with one finger to warp, two fingers to move, zoom and rotate','Animation visuelle : un doigt pour déformer, deux doigts pour déplacer, zoomer et tourner','Visuelle Animation: mit einem Finger verformen, mit zwei Fingern verschieben, zoomen und drehen','Animación visual: un dedo para deformar, dos dedos para mover, ampliar y girar','视觉动画：单指拖动变形，双指移动、缩放和旋转'],
+'Hoeveel trippy':['How trippy','Niveau psychédélique','Wie trippy','Cuánto trippy','迷幻程度'],
+'Waarom dit nummer, en feedback':['Why this track, and feedback','Pourquoi ce morceau, et avis','Warum dieser Track, und Feedback','Por qué este tema, y opinión','为什么推荐这首，以及反馈'],
+'Waarom: {0}':['Why: {0}','Pourquoi : {0}','Warum: {0}','Por qué: {0}','原因：{0}'],
+'Vrije ontdekking':['Free discovery','Découverte libre','Freie Entdeckung','Descubrimiento libre','自由发现'],
+'Skip':['Skip','Passer','Weiter','Saltar','跳过'],
+'Bewaar':['Save','Garder','Merken','Guardar','收藏'],
+'Andere labels:':['Other labels:','Autres labels :','Andere Labels:','Otros sellos:','其他厂牌：'],
+'Samenwerkingen:':['Collaborations:','Collaborations :','Kollaborationen:','Colaboraciones:','合作：'],
+'Labels en medewerkers worden opgezocht…':['Looking up labels and collaborators…','Recherche des labels et collaborateurs…','Labels und Mitwirkende werden gesucht…','Buscando sellos y colaboradores…','正在查找厂牌和合作者…'],
+'Er wordt pas iets bewaard als je hieronder kiest. Buiten dit venster tikken annuleert.':['Nothing is saved until you choose below. Tap outside this window to cancel.','Rien n’est gardé tant que tu ne choisis pas ci-dessous. Touche en dehors pour annuler.','Erst wenn du unten wählst, wird etwas gespeichert. Tippe daneben, um abzubrechen.','No se guarda nada hasta que elijas abajo. Toca fuera de esta ventana para cancelar.','只有在下方选择后才会保存。点窗口外可取消。'],
+'Bewaar en ga verder':['Save and continue','Garder et continuer','Merken und weiter','Guardar y seguir','收藏并继续'],
+'Bewaar + meer van {0}':['Save + more from {0}','Garder + plus de {0}','Merken + mehr von {0}','Guardar + más de {0}','收藏 + 更多 {0}'],
+'zoekt ook andere labels en medewerkers':['also looks for other labels and collaborators','cherche aussi d’autres labels et collaborateurs','sucht auch andere Labels und Mitwirkende','busca también otros sellos y colaboradores','同时查找其他厂牌和合作者'],
+'Bewaar + meer van label {0}':['Save + more from label {0}','Garder + plus du label {0}','Merken + mehr vom Label {0}','Guardar + más del sello {0}','收藏 + 更多来自厂牌 {0}'],
+'Bewaar + meer in {0}':['Save + more {0}','Garder + plus de {0}','Merken + mehr {0}','Guardar + más {0}','收藏 + 更多 {0} 风格'],
+'Uit mand halen':['Remove from cart','Retirer du panier','Aus dem Korb nehmen','Quitar de la cesta','移出购物车'],
+'In mand zetten':['Add to cart','Ajouter au panier','In den Korb','Añadir a la cesta','加入购物车'],
+'Luisteren en downloaden doe je op {0}.':['You listen and download on {0}.','On écoute et télécharge sur {0}.','Hören und Herunterladen geht auf {0}.','Se escucha y descarga en {0}.','在 {0} 上收听和下载。'],
+'Afrekenen doe je op Bandcamp.':['You pay on Bandcamp.','Le paiement se fait sur Bandcamp.','Bezahlt wird auf Bandcamp.','El pago se hace en Bandcamp.','在 Bandcamp 上付款。'],
+'Dit bewaart het nummer niet.':['This does not save the track.','Cela ne garde pas le morceau.','Das speichert den Track nicht.','Esto no guarda el tema.','这不会收藏该曲目。'],
+'Open op {0}':['Open on {0}','Ouvrir sur {0}','Auf {0} öffnen','Abrir en {0}','在 {0} 打开'],
+'Filter op tags':['Filter by tags','Filtrer par tags','Nach Tags filtern','Filtrar por etiquetas','按标签筛选'],
+'Zoek een tag':['Search a tag','Chercher un tag','Tag suchen','Buscar etiqueta','搜索标签'],
+'Tag zoeken':['Search tag','Chercher un tag','Tag suchen','Buscar etiqueta','搜索标签'],
+'Geen tags gevonden.':['No tags found.','Aucun tag trouvé.','Keine Tags gefunden.','No hay etiquetas.','没有找到标签。'],
+'Toon releases met:':['Show releases with:','Voir les sorties avec :','Releases zeigen mit:','Mostrar lanzamientos con:','显示包含：'],
+'één van de tags':['any of the tags','un des tags','einem der Tags','alguna etiqueta','任一标签'],
+'alle tags':['all tags','tous les tags','allen Tags','todas las etiquetas','全部标签'],
+'Toon {0} releases':['Show {0} releases','Voir {0} sorties','{0} Releases zeigen','Ver {0} lanzamientos','显示 {0} 张发行'],
+'Kies minstens één tag':['Pick at least one tag','Choisis au moins un tag','Mindestens einen Tag wählen','Elige al menos una etiqueta','至少选择一个标签'],
+'Nieuwste':['Newest','Plus récents','Neueste','Más nuevos','最新'],
+'Artiest A–Z':['Artist A–Z','Artiste A–Z','Artist A–Z','Artista A–Z','艺人 A–Z'],
+'Gratis eerst':['Free first','Gratuits d’abord','Gratis zuerst','Gratis primero','免费优先'],
+'Feedback':['Feedback','Avis','Feedback','Opinión','反馈'],
+'Niets gevonden. Probeer een andere zoekterm of genre.':['Nothing found. Try another search term or genre.','Rien trouvé. Essaie un autre mot ou genre.','Nichts gefunden. Versuch einen anderen Suchbegriff oder ein anderes Genre.','No se encontró nada. Prueba otra búsqueda o género.','没有结果。换个关键词或风格试试。'],
+'{0} resultaten':['{0} results','{0} résultats','{0} Ergebnisse','{0} resultados','{0} 个结果'],
+'Zoek artiest, label, titel of genre':['Search artist, label, title or genre','Chercher artiste, label, titre ou genre','Artist, Label, Titel oder Genre suchen','Busca artista, sello, título o género','搜索艺人、厂牌、标题或风格'],
+'Zoeken':['Search','Rechercher','Suchen','Buscar','搜索'],
+'Genres':['Genres','Genres','Genres','Géneros','风格'],
+'Alles':['All','Tout','Alle','Todo','全部'],
+'Sorteren':['Sort','Trier','Sortieren','Ordenar','排序'],
+'Verwijder':['Remove','Supprimer','Entfernen','Quitar','删除'],
+'Later beluisteren ({0})':['Listen later ({0})','À écouter plus tard ({0})','Später hören ({0})','Escuchar luego ({0})','稍后再听（{0}）'],
+'Uit Later':['Remove from Later','Retirer de Plus tard','Aus Später','Quitar de Luego','移出“稍后”'],
+'{0} bewaard':['{0} saved','{0} gardés','{0} gespeichert','{0} guardados','已收藏 {0} 首'],
+'Lijst downloaden':['Download list','Télécharger la liste','Liste herunterladen','Descargar lista','下载列表'],
+'Nog niets bewaard.':['Nothing saved yet.','Rien de gardé pour l’instant.','Noch nichts gespeichert.','Aún no has guardado nada.','还没有收藏。'],
+'Beluisterd, nog niet gekozen ({0})':['Listened, not chosen yet ({0})','Écoutés, pas encore choisis ({0})','Gehört, noch nicht entschieden ({0})','Escuchados, sin elegir aún ({0})','听过但还没决定（{0}）'],
+'Alles weg':['Clear all','Tout effacer','Alles weg','Borrar todo','全部清除'],
+'Nooit aanbevelen (tik om terug te zetten)':['Never recommend (tap to undo)','Ne jamais recommander (touche pour annuler)','Nie empfehlen (tippen zum Zurücksetzen)','No recomendar nunca (toca para deshacer)','不再推荐（点一下恢复）'],
+'Toon prijzen in':['Show prices in','Afficher les prix en','Preise anzeigen in','Mostrar precios en','价格显示为'],
+'Munt':['Currency','Devise','Währung','Moneda','货币'],
+'Je mand is leeg.':['Your cart is empty.','Ton panier est vide.','Dein Korb ist leer.','Tu cesta está vacía.','你的购物车是空的。'],
+'Tik bij een nummer op "+ Mand" om het later te kopen of gratis te downloaden.':['Tap "+ Cart" on a track to buy it later or download it for free.','Touche « + Panier » sur un morceau pour l’acheter plus tard ou le télécharger gratuitement.','Tippe bei einem Track auf „+ Korb“, um ihn später zu kaufen oder gratis herunterzuladen.','Toca «+ Cesta» en un tema para comprarlo luego o descargarlo gratis.','在曲目上点“+ 购物车”，以后购买或免费下载。'],
+'1 item':['1 item','1 article','1 Artikel','1 artículo','1 项'],
+'{0} items':['{0} items','{0} articles','{0} Artikel','{0} artículos','{0} 项'],
+'{0} gratis':['{0} free','{0} gratuits','{0} gratis','{0} gratis','{0} 免费'],
+'{0} naam je prijs':['{0} name your price','{0} prix libre','{0} Preis frei','{0} pon tu precio','{0} 自定价格'],
+'{0} prijs onbekend':['{0} price unknown','{0} prix inconnu','{0} Preis unbekannt','{0} precio desconocido','{0} 价格未知'],
+'origineel {0}':['original {0}','original {0}','original {0}','original {0}','原价 {0}'],
+'Platform':['Platform','Plateforme','Plattform','Plataforma','平台'],
+'Te betalen':['To pay','À payer','Zu zahlen','A pagar','应付'],
+'Totaal':['Total','Total','Summe','Total','合计'],
+'(omgerekend)':['(converted)','(converti)','(umgerechnet)','(convertido)','（已换算）'],
+'Minimumprijzen. Bij "naam je prijs" kies je het bedrag zelf.':['Minimum prices. With "name your price" you choose the amount yourself.','Prix minimums. Avec « prix libre », tu choisis le montant.','Mindestpreise. Bei „Preis frei wählbar“ bestimmst du den Betrag selbst.','Precios mínimos. Con «pon tu precio» eliges tú el importe.','最低价格。“自定价格”的金额由你决定。'],
+'Van {0} items is de prijs nog niet bekend.':['The price of {0} items is not known yet.','Le prix de {0} articles n’est pas encore connu.','Bei {0} Artikeln ist der Preis noch unbekannt.','El precio de {0} artículos aún no se conoce.','有 {0} 项的价格尚未知。'],
+'Je betaalt op het platform zelf, in de munt van de artiest; je bank rekent om.':['You pay on the platform itself, in the artist’s currency; your bank converts.','Tu paies sur la plateforme, dans la devise de l’artiste ; ta banque convertit.','Du zahlst auf der Plattform selbst, in der Währung des Artists; deine Bank rechnet um.','Pagas en la propia plataforma, en la moneda del artista; tu banco convierte.','在平台上以艺人的货币付款；由你的银行换算。'],
+'Koers ECB {0}.':['ECB rate {0}.','Taux BCE {0}.','EZB-Kurs {0}.','Tipo BCE {0}.','欧洲央行汇率 {0}。'],
+'Open alles in je browser':['Open all in your browser','Tout ouvrir dans le navigateur','Alles im Browser öffnen','Abrir todo en el navegador','全部在浏览器中打开'],
+'Download':['Download','Télécharger','Download','Descargar','下载'],
+'Koop':['Buy','Acheter','Kaufen','Comprar','购买'],
+'Uit mand':['Remove from cart','Retirer du panier','Aus dem Korb','Quitar de la cesta','移出购物车'],
+'Geluid-logboek':['Sound log','Journal du son','Sound-Protokoll','Registro de sonido','声音日志'],
+'(bij problemen met bellen of Siri)':['(for problems with calls or Siri)','(en cas de souci avec les appels ou Siri)','(bei Problemen mit Anrufen oder Siri)','(si hay problemas con llamadas o Siri)','（通话或 Siri 出问题时）'],
+'Wat de gsm met het geluid deed. Probeer te bellen of Siri te gebruiken, kom dan hier terug en tik op Kopiëren; plak het in je bericht aan Claude.':['What the phone did with the sound. Try a call or Siri, come back here and tap Copy; paste it in your message to Claude.','Ce que le téléphone a fait avec le son. Passe un appel ou utilise Siri, reviens ici et touche Copier ; colle-le dans ton message à Claude.','Was das Handy mit dem Ton gemacht hat. Ruf an oder nutze Siri, komm zurück und tippe auf Kopieren; füge es in deine Nachricht an Claude ein.','Lo que hizo el móvil con el sonido. Haz una llamada o usa Siri, vuelve aquí y toca Copiar; pégalo en tu mensaje a Claude.','手机对声音的处理记录。打个电话或用 Siri 后回到这里点“复制”，再粘贴到发给 Claude 的消息里。'],
+'Nog niets.':['Nothing yet.','Rien pour l’instant.','Noch nichts.','Nada aún.','暂无内容。'],
+'Kopiëren':['Copy','Copier','Kopieren','Copiar','复制'],
+'Wissen':['Clear','Effacer','Löschen','Borrar','清除'],
+'Gekopieerd ✓':['Copied ✓','Copié ✓','Kopiert ✓','Copiado ✓','已复制 ✓'],
+'Deze versie wordt elke 6 uur automatisch bijgewerkt en zoekt telkens dieper. Laatste update: {0}.':['This version updates itself automatically and digs deeper each time. Last update: {0}.','Cette version se met à jour toute seule et creuse plus loin à chaque fois. Dernière mise à jour : {0}.','Diese Version aktualisiert sich automatisch und gräbt jedes Mal tiefer. Letztes Update: {0}.','Esta versión se actualiza sola y cada vez busca más a fondo. Última actualización: {0}.','此版本会自动更新，每次都挖得更深。最后更新：{0}。'],
+'{0} releases in je database':['{0} releases in your database','{0} sorties dans ta base','{0} Releases in deiner Datenbank','{0} lanzamientos en tu base de datos','数据库中有 {0} 张发行'],
+'{0} verschillende labels · {1} van Internet Archive':['{0} different labels · {1} from Internet Archive','{0} labels différents · {1} d’Internet Archive','{0} verschiedene Labels · {1} von Internet Archive','{0} sellos distintos · {1} de Internet Archive','{0} 个不同厂牌 · {1} 来自 Internet Archive'],
+'{0} gratis of naam je prijs':['{0} free or name your price','{0} gratuits ou prix libre','{0} gratis oder Preis frei','{0} gratis o pon tu precio','{0} 免费或自定价格'],
+'{0} in de wachtrij · {1} labels gevolgd · {2} mislukt':['{0} in queue · {1} labels followed · {2} failed','{0} en attente · {1} labels suivis · {2} échecs','{0} in der Warteschlange · {1} Labels verfolgt · {2} fehlgeschlagen','{0} en cola · {1} sellos seguidos · {2} fallidos','队列中 {0} · 关注 {1} 个厂牌 · 失败 {2}'],
+'Laatst gezocht: {0}':['Last crawl: {0}','Dernière recherche : {0}','Zuletzt gesucht: {0}','Última búsqueda: {0}','最近抓取：{0}'],
+'Laatste fout: {0}':['Last error: {0}','Dernière erreur : {0}','Letzter Fehler: {0}','Último error: {0}','最近错误：{0}'],
+'Even laden…':['Loading…','Chargement…','Lädt…','Cargando…','加载中…'],
+'De zoeker volgt je labels en kijkt elke 12 uur of er nieuwe releases zijn. Prijzen controleert hij elke week opnieuw. Via MusicBrainz zoekt hij waar artiesten nog meer uitbrachten en met wie ze samenwerken, en uit de netlabels van Internet Archive komt gratis muziek.':['The crawler follows your labels and checks for new releases every 12 hours. It rechecks prices every week. Through MusicBrainz it finds where artists released more and who they work with, and Internet Archive netlabels add free music.','Le robot suit tes labels et vérifie les nouvelles sorties toutes les 12 heures. Il revérifie les prix chaque semaine. Via MusicBrainz, il trouve où les artistes ont sorti d’autres titres et avec qui ils collaborent ; les netlabels d’Internet Archive apportent de la musique gratuite.','Der Crawler folgt deinen Labels und prüft alle 12 Stunden auf neue Releases. Preise prüft er jede Woche neu. Über MusicBrainz findet er, wo Artists noch veröffentlicht haben und mit wem sie arbeiten; die Netlabels von Internet Archive liefern Gratis-Musik.','El buscador sigue tus sellos y busca lanzamientos nuevos cada 12 horas. Revisa los precios cada semana. Con MusicBrainz encuentra dónde más publicaron los artistas y con quién colaboran, y los netlabels de Internet Archive aportan música gratis.','爬虫会关注你的厂牌，每 12 小时检查新发行，每周重新核对价格。它通过 MusicBrainz 查找艺人的其他发行和合作者，Internet Archive 的网络厂牌则提供免费音乐。'],
+'Alleen elektronische muziek tonen':['Show electronic music only','Afficher seulement la musique électronique','Nur elektronische Musik zeigen','Mostrar solo música electrónica','只显示电子音乐'],
+'Bandcamp-link, of: artist: Naam / label: Naam':['Bandcamp link, or: artist: Name / label: Name','Lien Bandcamp, ou : artist: Nom / label: Nom','Bandcamp-Link, oder: artist: Name / label: Name','Enlace de Bandcamp, o: artist: Nombre / label: Nombre','Bandcamp 链接，或：artist: 名字 / label: 名字'],
+'Toevoegen':['Add','Ajouter','Hinzufügen','Añadir','添加'],
+'Wordt opgezocht op MusicBrainz: {0}.':['Looking up on MusicBrainz: {0}.','Recherche sur MusicBrainz : {0}.','Wird auf MusicBrainz gesucht: {0}.','Buscando en MusicBrainz: {0}.','正在 MusicBrainz 上查找：{0}。'],
+'Toegevoegd ({0}). De zoeker pakt het zo op.':['Added ({0}). The crawler will pick it up soon.','Ajouté ({0}). Le robot s’en occupe bientôt.','Hinzugefügt ({0}). Der Crawler holt es gleich.','Añadido ({0}). El buscador lo recogerá pronto.','已添加（{0}）。爬虫很快会处理。'],
+'label of artiest':['label or artist','label ou artiste','Label oder Artist','sello o artista','厂牌或艺人'],
+'release':['release','sortie','Release','lanzamiento','发行'],
+'Mislukt.':['Failed.','Échec.','Fehlgeschlagen.','Error.','失败。'],
+'Spotify-koppeling geannuleerd.':['Spotify connection cancelled.','Connexion Spotify annulée.','Spotify-Verbindung abgebrochen.','Conexión con Spotify cancelada.','已取消连接 Spotify。'],
+'Spotify gekoppeld.':['Spotify connected.','Spotify connecté.','Spotify verbunden.','Spotify conectado.','Spotify 已连接。'],
+'Koppelen mislukt: {0}':['Connecting failed: {0}','Échec de la connexion : {0}','Verbinden fehlgeschlagen: {0}','Error al conectar: {0}','连接失败：{0}'],
+'niet gekoppeld':['not connected','non connecté','nicht verbunden','no conectado','未连接'],
+'opnieuw koppelen nodig':['please connect again','reconnexion nécessaire','bitte neu verbinden','hay que volver a conectar','需要重新连接'],
+'Spotify is even te druk':['Spotify is too busy right now','Spotify est trop occupé','Spotify ist gerade überlastet','Spotify está saturado ahora','Spotify 暂时太忙'],
+'playlist niet gevonden, probeer opnieuw':['playlist not found, try again','playlist introuvable, réessaie','Playlist nicht gefunden, versuch es nochmal','playlist no encontrada, inténtalo de nuevo','找不到播放列表，请重试'],
+'Bassment – Bewaard':['Bassment – Saved','Bassment – Favoris','Bassment – Gespeichert','Bassment – Guardados','Bassment – 收藏'],
+'Bewaarde nummers uit Bassment':['Tracks saved in Bassment','Morceaux gardés dans Bassment','In Bassment gespeicherte Tracks','Temas guardados en Bassment','在 Bassment 收藏的曲目'],
+'{0} van {1} nieuwe nummers op Spotify gevonden en toegevoegd.':['{0} of {1} new tracks found on Spotify and added.','{0} sur {1} nouveaux morceaux trouvés sur Spotify et ajoutés.','{0} von {1} neuen Tracks auf Spotify gefunden und hinzugefügt.','{0} de {1} temas nuevos encontrados en Spotify y añadidos.','{1} 首新曲目中有 {0} 首在 Spotify 上找到并已添加。'],
+'Spotify-playlist':['Spotify playlist','Playlist Spotify','Spotify-Playlist','Playlist de Spotify','Spotify 播放列表'],
+'Zet je bewaarde nummers ook in een eigen Spotify-playlist. Eenmalig instellen:':['Also put your saved tracks in your own Spotify playlist. One-time setup:','Mets aussi tes morceaux gardés dans ta propre playlist Spotify. Réglage unique :','Leg deine gespeicherten Tracks auch in eine eigene Spotify-Playlist. Einmalig einrichten:','Pon también tus temas guardados en tu propia playlist de Spotify. Configuración única:','把收藏的曲目也放进你自己的 Spotify 播放列表。只需设置一次：'],
+'1. Ga op een computer naar developer.spotify.com, log in en kies "Create app".':['1. On a computer, go to developer.spotify.com, log in and choose "Create app".','1. Sur un ordinateur, va sur developer.spotify.com, connecte-toi et choisis « Create app ».','1. Geh am Computer auf developer.spotify.com, melde dich an und wähle „Create app“.','1. En un ordenador, ve a developer.spotify.com, inicia sesión y elige «Create app».','1. 在电脑上打开 developer.spotify.com，登录后选择“Create app”。'],
+'2. Naam en beschrijving: wat je wil (bv. Bassment). Bij "Redirect URI" plak je:':['2. Name and description: anything (e.g. Bassment). Under "Redirect URI" paste:','2. Nom et description : ce que tu veux (p. ex. Bassment). Dans « Redirect URI », colle :','2. Name und Beschreibung: beliebig (z. B. Bassment). Bei „Redirect URI“ einfügen:','2. Nombre y descripción: lo que quieras (p. ej. Bassment). En «Redirect URI» pega:','2. 名称和描述随意（例如 Bassment）。在“Redirect URI”中粘贴：'],
+'3. Vink "Web API" aan en bewaar. Kopieer de "Client ID" en plak die hieronder.':['3. Tick "Web API" and save. Copy the "Client ID" and paste it below.','3. Coche « Web API » et enregistre. Copie le « Client ID » et colle-le ci-dessous.','3. „Web API“ ankreuzen und speichern. Die „Client ID“ kopieren und unten einfügen.','3. Marca «Web API» y guarda. Copia el «Client ID» y pégalo abajo.','3. 勾选“Web API”并保存。复制“Client ID”粘贴到下方。'],
+'Koppel':['Connect','Connecter','Verbinden','Conectar','连接'],
+'{0} van {1} bewaarde nummers staan op Spotify':['{0} of {1} saved tracks are on Spotify','{0} sur {1} morceaux gardés sont sur Spotify','{0} von {1} gespeicherten Tracks sind auf Spotify','{0} de {1} temas guardados están en Spotify','{1} 首收藏中有 {0} 首在 Spotify 上'],
+', {0} staan er (nog) niet op':[', {0} are not on it (yet)',', {0} n’y sont pas (encore)',', {0} sind (noch) nicht drauf',', {0} no están (aún)','，{0} 首（暂时）没有'],
+'Bezig met zoeken…':['Searching…','Recherche en cours…','Suche läuft…','Buscando…','正在搜索…'],
+'Open playlist op Spotify ↗':['Open playlist on Spotify ↗','Ouvrir la playlist sur Spotify ↗','Playlist auf Spotify öffnen ↗','Abrir playlist en Spotify ↗','在 Spotify 打开播放列表 ↗'],
+'Nu bijwerken':['Update now','Mettre à jour','Jetzt aktualisieren','Actualizar ahora','立即更新'],
+'Niet-gevonden opnieuw zoeken':['Search not-found again','Rechercher à nouveau les introuvables','Nicht Gefundene neu suchen','Volver a buscar los no encontrados','重新搜索未找到的'],
+'Ontkoppelen':['Disconnect','Déconnecter','Trennen','Desconectar','断开连接'],
+'Ontkoppeld. Je playlist op Spotify blijft bestaan.':['Disconnected. Your Spotify playlist stays.','Déconnecté. Ta playlist Spotify reste.','Getrennt. Deine Spotify-Playlist bleibt bestehen.','Desconectado. Tu playlist de Spotify se mantiene.','已断开。你的 Spotify 播放列表会保留。'],
+};
+// vaste teksten in de pagina (tabbladen, menu) in de gekozen taal
+function staticUi(){document.documentElement.lang=LANG;[['D','Ontdek'],['G','Bladeren'],['S','Bewaard'],['B','Bronnen']].forEach(x=>$('t'+x[0]).lastChild.textContent=tx(x[1]));
+  document.querySelector('nav.tabs').setAttribute('aria-label',tx('Hoofdmenu'));$('sheet').setAttribute('aria-label',tx('Wat wil je doen met dit nummer?'));cartCount();}
+function setLang(l){LANG=l;localStorage.setItem('lang',l);REC.q=[];REC.list=null;REC.why={};staticUi();render();}
+const langSel=()=>`<label class="cursel"><span>${tx('Taal')}</span><select id="lng" aria-label="${tx('Taal')}">${opt(LANGS,LANG)}</select></label>`;
 let MODE='api',R=[],GEN=0,ST={liked:[],seen:[],cart:[],heard:[],later:[],fb:{},recHist:[]},SEEN=new Set(),tab='d',cur=null,filter=null,showSeen=false,STATS=null,MSG='';
 let priceF=+(localStorage.getItem('pf')||0),GF=localStorage.getItem('gf')||'';
 // tempo-filter: [van, tot] in BPM of null. Dubbel of half tempo telt mee (drum & bass van 174 staat soms als 87).
@@ -154,29 +406,29 @@ const CURS=[['','Origineel (niet omrekenen)'],['EUR','€ euro'],['USD','$ dolla
 const guessCur=()=>{const l=(navigator.language||'').toUpperCase();return /-US$/.test(l)?'USD':/-GB$/.test(l)?'GBP':/-(CA)$/.test(l)?'CAD':/-(AU)$/.test(l)?'AUD':/-(CH)$/.test(l)?'CHF':'EUR';};
 let CUR=localStorage.getItem('cur');if(CUR===null)CUR=guessCur();
 function setRates(x){if(x&&x.eur&&x.eur.USD){FX=Object.assign({},FX0,x.eur);FXDATE=x.date||'';}}
-const money=(a,c)=>{try{return new Intl.NumberFormat('nl-BE',{style:'currency',currency:c,maximumFractionDigits:c==='JPY'||c==='KRW'?0:2}).format(a);}catch(e){return (+a).toFixed(2).replace('.',',')+' '+c;}};
+const money=(a,c)=>{try{return new Intl.NumberFormat(LOC(),{style:'currency',currency:c,maximumFractionDigits:c==='JPY'||c==='KRW'?0:2}).format(a);}catch(e){return (+a).toFixed(2).replace('.',',')+' '+c;}};
 const toCur=(a,c,to)=>(!c||!FX[c]||!FX[to])?null:a/FX[c]*FX[to];   // null = niet om te rekenen
 // bedrag tonen in jouw munt; ≈ betekent omgerekend
 const amt=(a,c)=>{if(!c)return String(+a).replace('.',',');if(!CUR||CUR===c)return money(a,c);const v=toCur(a,c,CUR);return v==null?money(a,c):'≈ '+money(v,CUR);};
 const inMine=r=>{const v=CUR?toCur(r.price,r.currency,CUR):null;return v==null?(+r.price||0):v;};
 const isFree=r=>r.price_kind==='free'||r.price_kind==='nyp';
 const sold=r=>r.price_kind==='soldout';
-const priceTxt=r=>r.source==='mixcloud'?'gratis luisteren':r.source==='audius'?(r.price_kind==='free'?'gratis download':'gratis luisteren'):r.price_kind==='free'?'gratis':r.price_kind==='nyp'?'naam je prijs':r.price_kind==='min'?'vanaf '+amt(r.price,r.currency):r.price_kind==='fixed'?amt(r.price,r.currency):sold(r)?'uitverkocht':'prijs onbekend';
+const priceTxt=r=>r.source==='mixcloud'?tx('gratis luisteren'):r.source==='audius'?(r.price_kind==='free'?tx('gratis download'):tx('gratis luisteren')):r.price_kind==='free'?tx('gratis'):r.price_kind==='nyp'?tx('naam je prijs'):r.price_kind==='min'?tx('vanaf {0}',amt(r.price,r.currency)):r.price_kind==='fixed'?amt(r.price,r.currency):sold(r)?tx('uitverkocht'):tx('prijs onbekend');
 const bpmOk=r=>{if(!BF)return true;const b=r.bpm;if(!(b>0))return false;return [b,b*2,b/2].some(x=>x>=BF[0]-.5&&x<=BF[1]+.5);};
 const BPMS=[[null,'BPM'],[[60,99],'onder 100'],[[100,115],'100–115'],[[115,125],'115–125'],[[120,125],'120–125'],[[125,130],'125–130'],[[130,135],'130–135'],[[130,140],'130–140'],[[140,140],'140'],[[140,150],'140–150'],[[150,170],'150–170'],[[170,180],'170–180'],['eigen','Eigen bereik…']];
 const bk=v=>!v?'':v==='eigen'?'eigen':v[0]+'-'+v[1];
 function bpmOpts(){const k=bk(BF),o=BPMS.map(x=>[bk(x[0]),x[1]]);if(BF&&!o.some(x=>x[0]===k))o.splice(1,0,[k,'']);
-  return opt(o.map(x=>[x[0],x[0]&&x[0]===k?bpmLabel():x[1]]),k);}
+  return opt(o.map(x=>[x[0],x[0]&&x[0]===k?bpmLabel():tx(x[1])]),k);}
 const bpmLabel=()=>!BF?'BPM':BF[0]===BF[1]?`${BF[0]} bpm`:`${BF[0]}–${BF[1]}`;
 function setBpm(v){BF=v;localStorage.setItem('bf',JSON.stringify(BF));next(false);}
 function openBpmSheet(){
   const a=BF?BF[0]:125,b=BF?BF[1]:130;
-  $('sb').innerHTML=`<h3 style="margin:0 0 8px">Tempo kiezen (BPM)</h3>
-  <div class="bar"><label class="note">van <input id="b0" type="number" inputmode="numeric" min="60" max="200" value="${a}" style="width:84px"></label>
-  <label class="note">tot <input id="b1" type="number" inputmode="numeric" min="60" max="200" value="${b}" style="width:84px"></label></div>
-  <span class="note">Eén vast tempo? Vul twee keer hetzelfde in, bv. 140 en 140.</span>
-  <button class="opt main" id="bGo"><b>Toon nummers</b></button><button class="opt" id="bX"><b>${BF?'Tempofilter wissen':'Annuleren'}</b></button>`;
-  const cnt=()=>{const x=+$('b0').value,y=+$('b1').value,o=BF;BF=[Math.min(x,y),Math.max(x,y)];const n=R.filter(r=>visible(r)&&bpmOk(r)).length;BF=o;$('bGo').firstChild.textContent=`Toon ${n} nummers`;};
+  $('sb').innerHTML=`<h3 style="margin:0 0 8px">${tx('Tempo kiezen (BPM)')}</h3>
+  <div class="bar"><label class="note">${tx('van')} <input id="b0" type="number" inputmode="numeric" min="60" max="200" value="${a}" style="width:84px"></label>
+  <label class="note">${tx('tot')} <input id="b1" type="number" inputmode="numeric" min="60" max="200" value="${b}" style="width:84px"></label></div>
+  <span class="note">${tx('Eén vast tempo? Vul twee keer hetzelfde in, bv. 140 en 140.')}</span>
+  <button class="opt main" id="bGo"><b>${tx('Toon nummers')}</b></button><button class="opt" id="bX"><b>${tx(BF?'Tempofilter wissen':'Annuleren')}</b></button>`;
+  const cnt=()=>{const x=+$('b0').value,y=+$('b1').value,o=BF;BF=[Math.min(x,y),Math.max(x,y)];const n=R.filter(r=>visible(r)&&bpmOk(r)).length;BF=o;$('bGo').firstChild.textContent=tx('Toon {0} nummers',n);};
   $('b0').oninput=cnt;$('b1').oninput=cnt;cnt();
   $('bGo').onclick=()=>{const x=+$('b0').value,y=+$('b1').value;if(!(x>0&&y>0))return;closeSheet();setBpm([Math.min(x,y),Math.max(x,y)]);};
   $('bX').onclick=()=>{closeSheet();if(BF)setBpm(null);else render();};
@@ -191,7 +443,7 @@ function toggleLike(k){ST.liked=isLiked(k)?ST.liked.filter(x=>x!==k):[...ST.like
 // beluisterd zonder zelf te kiezen (nummer liep vanzelf af): later nog bewaren, in de mand of weg
 function heardAdd(k){ST.heard=ST.heard||[];if(isLiked(k)||ST.heard.includes(k))return;ST.heard.unshift(k);if(ST.heard.length>500)ST.heard.length=500;save();}
 function heardDel(k){if(ST.heard&&ST.heard.includes(k)){ST.heard=ST.heard.filter(x=>x!==k);save();}}
-function cartCount(){$('tM').lastChild.textContent='Mand'+(ST.cart.length?` (${ST.cart.length})`:'');}
+function cartCount(){$('tM').lastChild.textContent=tx('Mand')+(ST.cart.length?` (${ST.cart.length})`:'');}
 function openPage(u){
   if(MODE==='api')fetch('api/open',{method:'POST',headers:HDR,body:JSON.stringify({urls:[u],page:true})}).catch(()=>{});
   else window.open(u,'_blank','noopener');
@@ -507,7 +759,7 @@ function auUnlock(){            // binnen een tik: iPhone laat daarna ook automa
 // Veiligheid: lukt laden een paar keer na elkaar niet (geen internet, verlopen links) of springen nummers te snel door,
 // dan stoppen we in plaats van razendsnel door alle nummers te gaan. Opnieuw proberen = op afspelen tikken.
 function auGuard(why,r){const now=Date.now();AU.errs=(AU.errs||[]).filter(t=>now-t<45000);AU.errs.push(now);dlog(why);
-  if(navigator.onLine===false||AU.errs.length>=3){AU.want=false;AU.stop=navigator.onLine===false?'Geen internet':'Muziek laadt even niet';
+  if(navigator.onLine===false||AU.errs.length>=3){AU.want=false;AU.stop=tx(navigator.onLine===false?'Geen internet':'Muziek laadt even niet');
     dlog('gestopt: '+AU.stop);auUi();return false;}
   if(r)AU.fail[r.key]=1;return true;}
 function auLoad(r){               // laadt het nummer van deze kaart (eerst met echte beat, anders zonder)
@@ -540,16 +792,16 @@ const ICO={play:'<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="tr
   pause:'<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5.5" y="4" width="4.5" height="16" rx="1.2" fill="currentColor"/><rect x="14" y="4" width="4.5" height="16" rx="1.2" fill="currentColor"/></svg>'};
 const ico=(on,px)=>(on?ICO.pause:ICO.play).replace(/width="22" height="22"/,`width="${px||22}" height="${px||22}"`);
 function auUi(){const el=AU.el,pp=$('pp');if(!pp)return npUi();
-  const playing=el&&!el.paused;pp.innerHTML=ico(playing);pp.setAttribute('aria-label',playing?'Pauze':'Afspelen');
+  const playing=el&&!el.paused;pp.innerHTML=ico(playing);pp.setAttribute('aria-label',tx(playing?'Pauze':'Afspelen'));
   const d=el&&el.duration,t=el?el.currentTime:0;if($('ps')&&!AU.seeking)$('ps').value=d?Math.round(t/d*1000):0;
   if($('pt'))$('pt').textContent=fmtT(t)+(d?' / '+fmtT(d):'');
-  if($('pb')){const r=AU.r||{};$('pb').textContent=AU.stop&&!playing?AU.stop+' · tik op afspelen':AU.real?'● echte beat':r.bpm>0?'● '+Math.round(r.bpm)+' bpm':'';}
+  if($('pb')){const r=AU.r||{};$('pb').textContent=AU.stop&&!playing?AU.stop+' · '+tx('tik op afspelen'):AU.real?'● '+tx('echte beat'):r.bpm>0?'● '+Math.round(r.bpm)+' bpm':'';}
   npUi();}
 function listUi(){document.querySelectorAll('[data-play]').forEach(b=>{const on=AU.key===b.dataset.play&&AU.el&&!AU.el.paused,i=b.querySelector('i');if(i)i.innerHTML=ico(on,20);});}
 function npUi(){listUi();const np=$('np');if(!np)return;const el=AU.el,r=AU.r;   // speelt verder op andere tabbladen
   const show=!!(el&&r&&(tab!=='d'||!cur||cur.key!==AU.key)&&(!el.paused||el.currentTime>0));
   np.hidden=!show;if(!show)return;np.innerHTML=ico(!el.paused,13)+' '+esc(r.title+' · '+r.artist);
-  np.setAttribute('aria-label',el.paused?'Muziek verder spelen':'Muziek pauzeren');}
+  np.setAttribute('aria-label',tx(el.paused?'Muziek verder spelen':'Muziek pauzeren'));}
 [AU.a,AU.b].forEach(el=>['play','pause','timeupdate','loadedmetadata','ended'].forEach(ev=>el.addEventListener(ev,()=>{if(el===AU.el)auUi();})));
 // nummer gedaan: meteen het volgende (ook met vergrendelde gsm), altijd eentje dat zelf kan spelen
 // Het nummer telt als "beluisterd" (komt in Bewaard onder Beluisterd), zodat je achteraf nog kan kiezen wat je ermee doet.
@@ -559,7 +811,7 @@ function autoNext(listened,full){const prev=AU.r;if(prev&&listened){heardAdd(pre
   if(tab==='d')render();else{auLoad(x);npUi();}}
 [AU.a,AU.b].forEach(el=>el.addEventListener('ended',()=>{if(el!==AU.el||el.src===SILENT)return;
   const now=Date.now();AU.nx=(AU.nx||[]).filter(t=>now-t<60000);AU.nx.push(now);      // vanzelf verder: hoogstens 6 per minuut
-  if(AU.nx.length>6){AU.want=false;AU.stop='Gepauzeerd';dlog('te snel door nummers: gestopt');auUi();return;}
+  if(AU.nx.length>6){AU.want=false;AU.stop=tx('Gepauzeerd');dlog('te snel door nummers: gestopt');auUi();return;}
   if(!(el.currentTime>20)){AU.key=null;AU.el=null;if(!auGuard('nummer stopte meteen: '+(AU.r?AU.r.title:''),AU.r))return;autoNext(false);return;}   // kapotte of lege mp3
   autoNext(true,true);}));
 [AU.a,AU.b].forEach(el=>el.addEventListener('timeupdate',()=>{if(el===AU.el&&el.currentTime>10&&(AU.errs&&AU.errs.length||AU.stop)){AU.errs=[];AU.stop='';}}));
@@ -605,7 +857,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){dlog('app 
 window.addEventListener('pageshow',()=>back('pagina terug'));
 // bediening op het vergrendelscherm en in het meldingencentrum
 function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
-  try{navigator.mediaSession.metadata=new MediaMetadata({title:r.title||'',artist:r.artist||'',album:r.label||'Onderlaag',
+  try{navigator.mediaSession.metadata=new MediaMetadata({title:r.title||'',artist:r.artist||'',album:r.label||'Bassment',
     artwork:r.cover?[{src:r.cover,sizes:'512x512'}]:[]});}catch(e){}
   const ms=navigator.mediaSession,h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){}};
   h('play',()=>{AU.want=true;AU.sys=false;if(AU.el)AU.el.play().catch(()=>{});});
@@ -622,7 +874,7 @@ function prevTrack(){const el=AU.el;if(el&&el.currentTime>5){if(AU.key)fbTrack(A
 function playerArea(){           // altijd onze eigen speler; zonder afspeellink: uitleg en een knop naar de pagina
   const box=$('plbox');if(!box||!cur)return;
   if(hasStream(cur)){
-    box.innerHTML=`<div class="pl"><button class="pp" id="pp" aria-label="Afspelen">${ico(false)}</button><div class="pmid"><input type="range" id="ps" min="0" max="1000" value="0" aria-label="Spoelen"><div class="pinfo"><span id="pt">0:00</span><span id="pb"></span></div></div></div>`;
+    box.innerHTML=`<div class="pl"><button class="pp" id="pp" aria-label="${tx('Afspelen')}">${ico(false)}</button><div class="pmid"><input type="range" id="ps" min="0" max="1000" value="0" aria-label="${tx('Spoelen')}"><div class="pinfo"><span id="pt">0:00</span><span id="pb"></span></div></div></div>`;
     auLoad(cur);
     $('pp').onclick=auToggle;
     const ps=$('ps');ps.oninput=()=>{AU.seeking=true;const el=AU.el;if(el&&el.duration)$('pt').textContent=fmtT(ps.value/1000*el.duration)+' / '+fmtT(el.duration);};
@@ -630,7 +882,7 @@ function playerArea(){           // altijd onze eigen speler; zonder afspeellink
     auUi();
   }else{
     if(AU.el&&!AU.el.paused&&AU.key!==cur.key){const e=AU.el;AU.el=null;AU.key=null;e.pause();npUi();}
-    box.innerHTML=`<div class="pl nopl"><span>Nog niet te beluisteren: de zoeker haalt de muziek binnenkort op.</span><button class="lnk" id="po">${esc(srcName(cur))} ↗</button></div>`;
+    box.innerHTML=`<div class="pl nopl"><span>${tx('Nog niet te beluisteren: de zoeker haalt de muziek binnenkort op.')}</span><button class="lnk" id="po">${esc(srcName(cur))} ↗</button></div>`;
     $('po').onclick=()=>openPage(cur.url);
   }
 }
@@ -802,16 +1054,16 @@ function recRank(p,ctx,n){const ix=recIndex(),P=recSeeds(ctx),M=REC_W.modes[REC.
 // 8) uitleg in één zin: waarom dit nummer
 function recWhy(x,ctx){const b=x.best,p=b.p,r=x.r,s=b.s.r,ix=REC.ix,R1=[];
   const st=new Set(s.tags.map(lc)),sh=r.tags.map(lc).filter(t=>st.has(t)&&!GENERIC.has(t)&&isGenreTag(t)).sort((a,c)=>(ix.idf[c]||0)-(ix.idf[a]||0));
-  if(p.tags>.25&&sh.length)R1.push([p.tags,'samen '+sh.slice(0,2).join(' & ')]);
-  if(p.bpm>.75)R1.push([p.bpm*.9,`zelfde tempo (${Math.round(r.bpm)} bpm)`]);
-  if(p.audio>.7)R1.push([p.audio*.8,(p.tags||0)<.25?'klinkt gelijkaardig, ander genre':'zelfde energie en groove']);
-  if(p.scene>=1)R1.push([.85,'zelfde label']);else if(p.scene>=.8)R1.push([.8,'zelfde artiest']);else if(p.scene>0)R1.push([.6,'label uit dezelfde scène']);
+  if(p.tags>.25&&sh.length)R1.push([p.tags,tx('samen {0}',sh.slice(0,2).join(' & '))]);
+  if(p.bpm>.75)R1.push([p.bpm*.9,tx('zelfde tempo ({0} bpm)',Math.round(r.bpm))]);
+  if(p.audio>.7)R1.push([p.audio*.8,tx((p.tags||0)<.25?'klinkt gelijkaardig, ander genre':'zelfde energie en groove')]);
+  if(p.scene>=1)R1.push([.85,tx('zelfde label')]);else if(p.scene>=.8)R1.push([.8,tx('zelfde artiest')]);else if(p.scene>0)R1.push([.6,tx('label uit dezelfde scène')]);
   R1.sort((a,c)=>c[0]-a[0]);
-  const d=x.dd,D=[];if(d.newArtist)D.push([.5,'nieuwe artiest voor jou']);
-  if(r.source==='bandcamp'&&(r.fans||0)<10)D.push([.7,r.fans?`maar ${r.fans} supporters`:'nog onontdekt']);
-  if(d.smallLabel>.75&&!recGenL(lc(r.label)))D.push([.6,'klein label']);
+  const d=x.dd,D=[];if(d.newArtist)D.push([.5,tx('nieuwe artiest voor jou')]);
+  if(r.source==='bandcamp'&&(r.fans||0)<10)D.push([.7,r.fans?tx('maar {0} supporters',r.fans):tx('nog onontdekt')]);
+  if(d.smallLabel>.75&&!recGenL(lc(r.label)))D.push([.6,tx('klein label')]);
   D.sort((a,c)=>c[0]-a[0]);
-  const lead=ctx&&s.key===ctx.key?'Past bij wat je net hoorde':`Lijkt op “${s.title}”`;
+  const lead=ctx&&s.key===ctx.key?tx('Past bij wat je net hoorde'):tx('Lijkt op “{0}”',s.title);
   return `${lead}${R1.length?': '+R1.slice(0,2).map(z=>z[1]).join(', '):''}${D.length?' · '+D[0][1]:''}`;}
 
 // 7) geschiedenis: wat we aanbevolen hebben (voor de straf op recent aanbevolen artiesten)
@@ -836,10 +1088,10 @@ const RFB=[['more','Meer zoals dit','zoekt meer in deze richting'],['later','Bew
   ['less','Minder zoals dit nummer',''],['taste','Niet mijn smaak','dit nummer en gelijkaardige zakken weg'],
   ['aless','Minder van deze artiest','een paar weken minder vaak'],['never','Nooit deze artiest','tot je het terugzet in Bewaard']];
 function recSheet(r){const why=REC.why[r.key];
-  $('sb').innerHTML=`<h3 style="margin:0 0 2px">${esc(r.title)}</h3><p class="note" style="text-align:left;margin:0 0 6px">${esc(why||(recReady()?'Vrije ontdekking: gekozen voor variatie.':`Vrije ontdekking. Bewaar minstens ${REC_W.minSeeds} nummers, dan komen er aanbevelingen op jouw smaak.`))}</p>
-  ${RFB.map(([k,t,s])=>`<button class="opt${k==='later'&&(ST.later||[]).includes(r.key)?' main':''}" data-rf="${k}"><b>${k==='later'&&(ST.later||[]).includes(r.key)?'Uit Later halen':t}</b>${s?`<small>${s}</small>`:''}</button>`).join('')}
-  <div class="bar" style="margin-top:10px"><span class="note">Aanbevelingen:</span><span style="display:flex;gap:6px;flex-wrap:wrap">${modeChips()}</span></div>
-  <button class="opt" id="rfX"><b>Sluiten</b></button>`;
+  $('sb').innerHTML=`<h3 style="margin:0 0 2px">${esc(r.title)}</h3><p class="note" style="text-align:left;margin:0 0 6px">${esc(why||(recReady()?tx('Vrije ontdekking: gekozen voor variatie.'):tx('Vrije ontdekking. Bewaar minstens {0} nummers, dan komen er aanbevelingen op jouw smaak.',REC_W.minSeeds)))}</p>
+  ${RFB.map(([k,t,s])=>`<button class="opt${k==='later'&&(ST.later||[]).includes(r.key)?' main':''}" data-rf="${k}"><b>${tx(k==='later'&&(ST.later||[]).includes(r.key)?'Uit Later halen':t)}</b>${s?`<small>${tx(s)}</small>`:''}</button>`).join('')}
+  <div class="bar" style="margin-top:10px"><span class="note">${tx('Aanbevelingen:')}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${modeChips()}</span></div>
+  <button class="opt" id="rfX"><b>${tx('Sluiten')}</b></button>`;
   $('sheet').classList.add('open');
   $('rfX').onclick=closeSheet;wireModes($('sb'),()=>recSheet(r));
   $('sb').querySelectorAll('[data-rf]').forEach(b=>b.onclick=()=>{const k=b.dataset.rf,W=REC_W.seed,isCur=cur&&cur.key===r.key&&tab==='d';
@@ -852,14 +1104,14 @@ function recSheet(r){const why=REC.why[r.key];
     closeSheet();
     if(k==='more'){if(!isCur)render();return;}
     if(isCur)next();else render();});}
-const modeChips=()=>Object.keys(REC_W.modes).map(m=>`<button class="chip ${REC.mode===m?'on':''}" data-rm="${m}" aria-pressed="${REC.mode===m}">${REC_W.modes[m].name}</button>`).join('');
+const modeChips=()=>Object.keys(REC_W.modes).map(m=>`<button class="chip ${REC.mode===m?'on':''}" data-rm="${m}" aria-pressed="${REC.mode===m}">${tx(REC_W.modes[m].name)}</button>`).join('');
 function wireModes(el,after){el.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{REC.mode=b.dataset.rm;localStorage.setItem('rm',REC.mode);REC.q=[];after();});}
 // Bewaard: bovenaan een gevarieerde reeks aanbevelingen, met uitleg en feedback per nummer
-function recSection(){if(!recReady())return `<div class="box"><b>Aanbevolen voor jou</b><br><span class="note">Bewaar minstens ${REC_W.minSeeds} nummers (of luister ze helemaal uit), dan stellen we hier een gevarieerde reeks voor op jouw smaak.</span></div>`;
+function recSection(){if(!recReady())return `<div class="box"><b>${tx('Aanbevolen voor jou')}</b><br><span class="note">${tx('Bewaar minstens {0} nummers (of luister ze helemaal uit), dan stellen we hier een gevarieerde reeks voor op jouw smaak.',REC_W.minSeeds)}</span></div>`;
   const p=R.filter(r=>visible(r)&&!SEEN.has(r.key)&&!isLiked(r.key)&&!inCart(r.key)&&streamOk(r));
   if(!REC.list||REC.listMode!==REC.mode||REC.listR!==R||REC.list.some(x=>isLiked(x.r.key)||recBlocked(x.r))){REC.list=recRank(p,null,10);REC.listMode=REC.mode;REC.listR=R;}
-  return `<div class="bar"><span class="note"><b>Aanbevolen voor jou</b></span><button class="chip" id="rnew">Nieuwe reeks</button></div><div class="bar" style="justify-content:flex-start;gap:6px">${modeChips()}</div>`+
-    (REC.list.length?REC.list.map(x=>rowHtml(x.r,REC.why[x.r.key])).join(''):'<div class="empty">Nog niets gevonden dat past. Er komt elke paar uur nieuwe muziek bij.</div>');}
+  return `<div class="bar"><span class="note"><b>${tx('Aanbevolen voor jou')}</b></span><button class="chip" id="rnew">${tx('Nieuwe reeks')}</button></div><div class="bar" style="justify-content:flex-start;gap:6px">${modeChips()}</div>`+
+    (REC.list.length?REC.list.map(x=>rowHtml(x.r,REC.why[x.r.key])).join(''):'<div class="empty">'+tx('Nog niets gevonden dat past. Er komt elke paar uur nieuwe muziek bij.')+'</div>');}
 
 function remember(r){
   RECENT.l.push(lc(r.label));RECENT.a.push(...artistsOf(r).map(lc));RECENT.t.push(...r.tags.slice(0,4));
@@ -880,7 +1132,7 @@ function setFilter(f){
 const isNew=r=>r.added&&(Date.now()/1000-r.added)<3*86400;
 // jaar van de release (Bandcamp: releasedatum; Internet Archive: datum van publicatie); leeg als onbekend
 const yearOf=r=>{const m=/^(19[5-9]\d|20\d\d)/.exec(String(r.date||''));return m?m[1]:'';};
-const when=t=>t?new Date(t*1000).toLocaleString('nl-BE',{dateStyle:'short',timeStyle:'short'}):'nog niet';
+const when=t=>t?new Date(t*1000).toLocaleString(LOC(),{dateStyle:'short',timeStyle:'short'}):tx('nog niet');
 const FN={a:'Artiest',l:'Label',t:'Tag',q:'Zoek'};
 
 async function boot(){
@@ -891,7 +1143,7 @@ async function boot(){
       setInterval(()=>fetch('api/ping').catch(()=>{}),10000);setInterval(refresh,60000);}
     else{const j=await jget('data.json');R=j.releases;GEN=j.generated;setRates(j.rates);try{ST=Object.assign(ST,JSON.parse(localStorage.getItem('st')||'{}'))}catch(e){}
       setInterval(refreshStatic,30*60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshStatic();});}
-  }catch(e){$('view').innerHTML='<div class="empty">Kon de gegevens niet laden.</div>';return;}
+  }catch(e){$('view').innerHTML='<div class="empty">'+tx('Kon de gegevens niet laden.')+'</div>';return;}
   R.forEach(prep);
   SEEN=new Set(ST.seen);cartCount();
   $('np').onclick=()=>{const el=AU.el;if(!el)return;if(el.paused){AU.want=true;el.play().catch(()=>{});}else{AU.want=false;el.pause();}auUi();};
@@ -910,7 +1162,7 @@ async function refresh(){try{STATS=await jget('api/stats');setRates(STATS.rates)
 
 /* navigatie */
 function go(t){tab=t;closeSheet();render();$('view').scrollTop=0;if(t==='b'&&MODE==='api')refresh();}
-function render(){if($('cnt'))$('cnt').textContent=R.filter(visible).length.toLocaleString('nl-BE')+' releases';
+function render(){if($('cnt'))$('cnt').textContent=tx('{0} releases',R.filter(visible).length.toLocaleString(LOC()));
   [['D','d'],['G','g'],['S','s'],['M','m'],['B','b']].forEach(x=>$('t'+x[0]).setAttribute('aria-pressed',tab===x[1]));
   cartCount();npUi();
   const v=$('view');
@@ -921,41 +1173,41 @@ function render(){if($('cnt'))$('cnt').textContent=R.filter(visible).length.toLo
   return discover(v);
 }
 const opt=(arr,val)=>arr.map(o=>`<option value="${o[0]}"${o[0]===val?' selected':''}>${o[1]}</option>`).join('');
-const PRICES=[[0,'Alle'],[1,'FREE'],[2,'Tot ±5']];
+const PRICES=[[0,'Alle'],[1,'FREE'],[2,'Tot ±5']],prices=()=>PRICES.map(x=>[x[0],tx(x[1])]);
 
 function discover(v){
-  const f=filter?`<button class="chip on" id="clr" aria-label="${filter.k==='t'?'Tagfilter aanpassen':'Filter wissen'}">${FN[filter.k]}: ${esc(filter.v)} ${filter.k==='t'?'✎':'✕'}</button>`:'';
+  const f=filter?`<button class="chip on" id="clr" aria-label="${tx(filter.k==='t'?'Tagfilter aanpassen':'Filter wissen')}">${tx(FN[filter.k])}: ${esc(filter.v)} ${filter.k==='t'?'✎':'✕'}</button>`:'';
   const cnt={};R.filter(visible).forEach(r=>r.tags.forEach(t=>cnt[t]=(cnt[t]||0)+1));
   const gtop=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,40);if(GF&&!gtop.includes(GF))gtop.push(GF);
-  const bar=`${f?`<div class="bar">${f}</div>`:''}<div class="bar sel"><select id="gf" aria-label="Genre">${opt([['','Genre'],...gtop.map(t=>[t,`${t} (${cnt[t]||0})`])],GF)}</select><select id="bf" aria-label="Tempo">${bpmOpts()}</select><select id="pf" aria-label="Prijs">${opt(PRICES,priceF)}</select></div>`;
+  const bar=`${f?`<div class="bar">${f}</div>`:''}<div class="bar sel"><select id="gf" aria-label="${tx('Genre')}">${opt([['',tx('Genre')],...gtop.map(t=>[t,`${t} (${cnt[t]||0})`])],GF)}</select><select id="bf" aria-label="${tx('Tempo')}">${bpmOpts()}</select><select id="pf" aria-label="${tx('Prijs')}">${opt(prices(),priceF)}</select></div>`;
   const wire=()=>{$('bf').onchange=e=>{const v=e.target.value;if(v==='eigen'){e.target.value=bk(BF);openBpmSheet();}else setBpm(v?v.split('-').map(Number):null);};
     $('pf').onchange=e=>{priceF=+e.target.value;localStorage.setItem('pf',priceF);next(false);};
     $('gf').onchange=e=>{GF=e.target.value;localStorage.setItem('gf',GF);next(false);};
     if($('clr'))$('clr').onclick=()=>{if(filter&&filter.k==='t')return openTagSheet();filter=null;showSeen=false;next(false);};};
   const ai=filter&&filter.k==='a'&&MODE==='api'?'<div class="ai" id="ai"></div>':'';
   if(!cur&&WAIT){const fl=!!(filter||GF||priceF||BF);
-    v.innerHTML=`${bar}${ai}<div class="empty">${WAIT} nummers ${fl?'met deze keuze ':''}wachten nog op hun muziek.<br>De zoeker haalt die op de achtergrond op; elke paar uur komen er honderden bij.<br><br>${fl?'<button class="chip" id="allf">Filters wissen</button>':''}</div>`;
+    v.innerHTML=`${bar}${ai}<div class="empty">${tx(fl?'{0} nummers met deze keuze wachten nog op hun muziek.':'{0} nummers wachten nog op hun muziek.',WAIT)}<br>${tx('De zoeker haalt die op de achtergrond op; elke paar uur komen er honderden bij.')}<br><br>${fl?`<button class="chip" id="allf">${tx('Filters wissen')}</button>`:''}</div>`;
     wire();if($('allf'))$('allf').onclick=()=>{filter=null;GF='';priceF=0;BF=null;['gf','pf','bf'].forEach(k=>localStorage.removeItem(k));next(false);};return;}
   if(!cur){const unk=R.filter(r=>r.price_kind==='unknown').length;
     const seenHere=R.filter(r=>visible(r)&&SEEN.has(r.key)&&priceOk(r)&&match(r)).length;
-    v.innerHTML=`${bar}${ai}<div class="empty">${R.length?(filter?'Niets (meer) gevonden voor deze keuze.':'Niets meer in deze selectie.'):'Nog geen releases.'}${priceF&&unk?`<br>Van ${unk} releases is de prijs nog niet bekend; de zoeker haalt die op de achtergrond op.`:''}
-    <br>${MODE==='api'?(filter&&filter.k==='a'?'De zoeker kijkt nu op MusicBrainz naar deze artiest en zijn labels.':'De zoeker blijft op de achtergrond nieuwe releases zoeken.'):'Er komen elke dag nieuwe bij.'}<br><br>
-    ${seenHere?`<button class="chip" id="again">Toon de ${seenHere} al geziene opnieuw</button> `:''}<button class="chip" id="rs">${filter?'Filter wissen':'Opnieuw beginnen'}</button></div>`;
+    v.innerHTML=`${bar}${ai}<div class="empty">${tx(R.length?(filter?'Niets (meer) gevonden voor deze keuze.':'Niets meer in deze selectie.'):'Nog geen releases.')}${priceF&&unk?'<br>'+tx('Van {0} releases is de prijs nog niet bekend; de zoeker haalt die op de achtergrond op.',unk):''}
+    <br>${tx(MODE==='api'?(filter&&filter.k==='a'?'De zoeker kijkt nu op MusicBrainz naar deze artiest en zijn labels.':'De zoeker blijft op de achtergrond nieuwe releases zoeken.'):'Er komen elke dag nieuwe bij.')}<br><br>
+    ${seenHere?`<button class="chip" id="again">${tx('Toon de {0} al geziene opnieuw',seenHere)}</button> `:''}<button class="chip" id="rs">${tx(filter?'Filter wissen':'Opnieuw beginnen')}</button></div>`;
     wire();if($('again'))$('again').onclick=()=>{showSeen=true;next(false);};
     $('rs').onclick=()=>{if(!filter){ST.seen=[];SEEN.clear();save();}filter=null;showSeen=false;next(false);};
     if(ai)loadInfo(filter.v,0);return;}
   const links=artistsOf(cur).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ');
-  v.innerHTML=`${bar}${ai}<div class="card" id="card"><div class="vwrap" id="vw" style="${coverCss(cur)}"><img src="${esc(cur.cover)}" alt="Albumcover" onerror="this.remove()"><canvas id="viz" width="360" height="270" role="img" aria-label="Visuele animatie: sleep met één vinger om te vervormen, twee vingers om te verschuiven, zoomen en draaien"></canvas></div>
-  <div class="vctl"><div class="vs"><button class="lnk" id="v0">cover</button><input type="range" id="vA" min="0" max="100" value="${VZ.amt}" aria-label="Hoeveel trippy"><button class="lnk" id="v1">trippy</button></div></div>
+  v.innerHTML=`${bar}${ai}<div class="card" id="card"><div class="vwrap" id="vw" style="${coverCss(cur)}"><img src="${esc(cur.cover)}" alt="${tx('Albumcover')}" onerror="this.remove()"><canvas id="viz" width="360" height="270" role="img" aria-label="${tx('Visuele animatie: sleep met één vinger om te vervormen, twee vingers om te verschuiven, zoomen en draaien')}"></canvas></div>
+  <div class="vctl"><div class="vs"><button class="lnk" id="v0">cover</button><input type="range" id="vA" min="0" max="100" value="${VZ.amt}" aria-label="${tx('Hoeveel trippy')}"><button class="lnk" id="v1">trippy</button></div></div>
   <div class="stamp l" id="stL">LIKE</div><div class="stamp s" id="stS">SKIP</div>
   <div class="info"><h2>${esc(cur.title)}</h2>
   <p>${links}${cur.label?` · <button class="lnk" data-l="${esc(cur.label)}">${esc(cur.label)}</button>`:''}</p>
   <div class="tags">${badge(cur)}${yearOf(cur)?`<span class="yr">${yearOf(cur)}</span>`:''}${SRC[cur.source]?`<span>${SRC[cur.source]}${cur.source==='mixcloud'?' · mix':''}</span>`:''}${cur.tags.slice(0,10).map(t=>`<button class="tg" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-  <button class="why" id="why" aria-label="Waarom dit nummer, en feedback">${esc(REC.why[cur.key]?'Waarom: '+REC.why[cur.key]:'Vrije ontdekking')} <b>⋯</b></button></div>
+  <button class="why" id="why" aria-label="${tx('Waarom dit nummer, en feedback')}">${esc(REC.why[cur.key]?tx('Waarom: {0}',REC.why[cur.key]):tx('Vrije ontdekking'))} <b>⋯</b></button></div>
   <div id="plbox"></div></div>
-  <div class="btns"><button class="round s" id="bS" aria-label="Skip">✕ Skip</button><button class="round l" id="bL" aria-label="Bewaar">♥ Bewaar</button><button class="round c ${inCart(cur.key)?'on':''}" id="bC">${inCart(cur.key)?'✓ Mand':'+ Mand'}</button></div>`;
+  <div class="btns"><button class="round s" id="bS" aria-label="${tx('Skip')}">✕ ${tx('Skip')}</button><button class="round l" id="bL" aria-label="${tx('Bewaar')}">♥ ${tx('Bewaar')}</button><button class="round c ${inCart(cur.key)?'on':''}" id="bC">${(inCart(cur.key)?'✓ ':'+ ')+tx('Mand')}</button></div>`;
   wire();$('bS').onclick=()=>next();$('why').onclick=()=>recSheet(cur);$('bL').onclick=()=>openSheet(cur);
-  $('bC').onclick=()=>{toggleCart(cur.key);$('bC').textContent=inCart(cur.key)?'✓ Mand':'+ Mand';$('bC').classList.toggle('on',inCart(cur.key));};
+  $('bC').onclick=()=>{toggleCart(cur.key);$('bC').textContent=(inCart(cur.key)?'✓ ':'+ ')+tx('Mand');$('bC').classList.toggle('on',inCart(cur.key));};
   const c=$('card');let x0=null,dx=0;
   const thr=()=>Math.max(150,c.offsetWidth*.42);      // je moet een stuk verder swipen voordat het telt
   c.onpointerdown=e=>{if(e.target.closest('iframe,a,button,input,.vwrap,.pl,.tags'))return;x0=e.clientX;c.setPointerCapture(e.pointerId);};
@@ -972,7 +1224,7 @@ async function loadInfo(name,tries){
     const el=$('ai');if(!el||!filter||filter.k!=='a'||filter.v!==name||tab!=='d')return;
     const chips=(arr,attr)=>arr.slice(0,14).map(x=>`<button class="chip" ${attr}="${esc(x)}">${esc(x)}</button>`).join('');
     const has=i.labels&&i.labels.length||i.collabs&&i.collabs.length;
-    el.innerHTML=has?`${i.labels.length?`<div>Andere labels: ${chips(i.labels,'data-q')}</div>`:''}${i.collabs.length?`<div>Samenwerkingen: ${chips(i.collabs,'data-a')}</div>`:''}`:(tries<4?'Labels en medewerkers worden opgezocht…':'');
+    el.innerHTML=has?`${i.labels.length?`<div>${tx('Andere labels:')} ${chips(i.labels,'data-q')}</div>`:''}${i.collabs.length?`<div>${tx('Samenwerkingen:')} ${chips(i.collabs,'data-a')}</div>`:''}`:(tries<4?tx('Labels en medewerkers worden opgezocht…'):'');
     if(!has&&tries<4)setTimeout(()=>loadInfo(name,tries+1),6000);
   }catch(e){}
 }
@@ -984,14 +1236,14 @@ function commit(r){if(!isLiked(r.key)){ST.liked.push(r.key);setTimeout(spSync,40
 function openSheet(r){
   pend=r;
   const as=artistsOf(r);
-  $('sb').innerHTML=`<h3 style="margin:0 0 2px">♥ ${esc(r.title)} ${badge(r)}</h3><p class="note" style="text-align:left;margin:0 0 6px">Er wordt pas iets bewaard als je hieronder kiest. Buiten dit venster tikken annuleert.</p>
-  <button class="opt main" id="oK"><b>Bewaar en ga verder</b></button>
-  ${as.map((a,i)=>`<button class="opt" data-ka="${i}"><b>Bewaar + meer van ${esc(a)}</b><small>zoekt ook andere labels en medewerkers</small></button>`).join('')}
-  ${r.label?`<button class="opt" id="oL"><b>Bewaar + meer van label ${esc(r.label)}</b></button>`:''}
-  ${r.tags.slice(0,3).map((t,i)=>`<button class="opt" data-kt="${i}"><b>Bewaar + meer in ${esc(t)}</b></button>`).join('')}
-  <button class="opt" id="oC"><b>${inCart(r.key)?'Uit mand halen':'In mand zetten'}</b><small>${esc(priceTxt(r))}. ${SRC[r.source]?`Luisteren en downloaden doe je op ${SRC[r.source]}.`:'Afrekenen doe je op Bandcamp.'} Dit bewaart het nummer niet.</small></button>
-  <button class="opt" id="oO"><b>Open op ${srcName(r)}</b></button>
-  <button class="opt" id="oX"><b>Annuleren</b></button>`;
+  $('sb').innerHTML=`<h3 style="margin:0 0 2px">♥ ${esc(r.title)} ${badge(r)}</h3><p class="note" style="text-align:left;margin:0 0 6px">${tx('Er wordt pas iets bewaard als je hieronder kiest. Buiten dit venster tikken annuleert.')}</p>
+  <button class="opt main" id="oK"><b>${tx('Bewaar en ga verder')}</b></button>
+  ${as.map((a,i)=>`<button class="opt" data-ka="${i}"><b>${tx('Bewaar + meer van {0}',esc(a))}</b><small>${tx('zoekt ook andere labels en medewerkers')}</small></button>`).join('')}
+  ${r.label?`<button class="opt" id="oL"><b>${tx('Bewaar + meer van label {0}',esc(r.label))}</b></button>`:''}
+  ${r.tags.slice(0,3).map((t,i)=>`<button class="opt" data-kt="${i}"><b>${tx('Bewaar + meer in {0}',esc(t))}</b></button>`).join('')}
+  <button class="opt" id="oC"><b>${tx(inCart(r.key)?'Uit mand halen':'In mand zetten')}</b><small>${esc(priceTxt(r))}. ${SRC[r.source]?tx('Luisteren en downloaden doe je op {0}.',SRC[r.source]):tx('Afrekenen doe je op Bandcamp.')} ${tx('Dit bewaart het nummer niet.')}</small></button>
+  <button class="opt" id="oO"><b>${tx('Open op {0}',srcName(r))}</b></button>
+  <button class="opt" id="oX"><b>${tx('Annuleren')}</b></button>`;
   $('sheet').classList.add('open');
   const done=f=>{commit(r);closeSheet();cur=null;if(f)setFilter(f);else{tab='d';next(false);}};
   $('oK').onclick=()=>done(null);
@@ -1014,12 +1266,12 @@ function openTagSheet(first){
   const n=()=>R.filter(r=>visible(r)&&priceOk(r)&&sel.length&&(all?sel.every(t=>r.tags.includes(t)):sel.some(t=>r.tags.includes(t)))).length;
   const draw=()=>{
     const list=[...new Set([...sel,...(cur?cur.tags:[]),...top])].filter(t=>!q||t.includes(q)).slice(0,60);
-    $('sb').innerHTML=`<h3 style="margin:0 0 8px">Filter op tags</h3>
-    <input id="tq" type="search" placeholder="Zoek een tag" aria-label="Tag zoeken" value="${esc(q)}">
-    <div class="tagbox">${list.map(t=>`<button class="chip ${sel.includes(t)?'on':''}" data-ts="${esc(t)}" aria-pressed="${sel.includes(t)}">${esc(t)}${cnt[t]?` ${cnt[t]}`:''}</button>`).join('')||'<span class="note">Geen tags gevonden.</span>'}</div>
-    <div class="bar" style="margin-top:10px"><span class="note">Toon releases met:</span><span style="display:flex;gap:6px"><button class="chip ${all?'':'on'}" id="tmAny">één van de tags</button><button class="chip ${all?'on':''}" id="tmAll">alle tags</button></span></div>
-    <button class="opt main" id="tGo" ${sel.length?'':'disabled'}><b>${sel.length?`Toon ${n()} releases`:'Kies minstens één tag'}</b></button>
-    <button class="opt" id="tX"><b>${filter&&filter.k==='t'?'Tagfilter wissen':'Annuleren'}</b></button>`;
+    $('sb').innerHTML=`<h3 style="margin:0 0 8px">${tx('Filter op tags')}</h3>
+    <input id="tq" type="search" placeholder="${tx('Zoek een tag')}" aria-label="${tx('Tag zoeken')}" value="${esc(q)}">
+    <div class="tagbox">${list.map(t=>`<button class="chip ${sel.includes(t)?'on':''}" data-ts="${esc(t)}" aria-pressed="${sel.includes(t)}">${esc(t)}${cnt[t]?` ${cnt[t]}`:''}</button>`).join('')||`<span class="note">${tx('Geen tags gevonden.')}</span>`}</div>
+    <div class="bar" style="margin-top:10px"><span class="note">${tx('Toon releases met:')}</span><span style="display:flex;gap:6px"><button class="chip ${all?'':'on'}" id="tmAny">${tx('één van de tags')}</button><button class="chip ${all?'on':''}" id="tmAll">${tx('alle tags')}</button></span></div>
+    <button class="opt main" id="tGo" ${sel.length?'':'disabled'}><b>${sel.length?tx('Toon {0} releases',n()):tx('Kies minstens één tag')}</b></button>
+    <button class="opt" id="tX"><b>${tx(filter&&filter.k==='t'?'Tagfilter wissen':'Annuleren')}</b></button>`;
     $('tq').oninput=e=>{q=lc(e.target.value);const p=e.target.selectionStart;draw();$('tq').focus();$('tq').setSelectionRange(p,p);};
     $('sb').querySelectorAll('[data-ts]').forEach(b=>b.onclick=()=>{const t=b.dataset.ts;sel=sel.includes(t)?sel.filter(x=>x!==t):[...sel,t];draw();});
     $('tmAny').onclick=()=>{all=false;draw();};$('tmAll').onclick=()=>{all=true;draw();};
@@ -1041,18 +1293,18 @@ function browseList(){
 }
 function rowHtml(r,why){
   const playing=AU.key===r.key&&AU.el&&!AU.el.paused,can=hasStream(r);
-  return `<div class="rowwrap" data-k="${esc(r.key)}"><div class="row"><button class="cv" ${can?`data-play="${esc(r.key)}"`:'disabled'} aria-label="${playing?'Pauze':'Speel'} ${esc(r.title)}"><span style="display:block;width:100%;height:100%;${coverCss(r)}"></span>${can?`<i>${ico(playing,20)}</i>`:''}</button>
+  return `<div class="rowwrap" data-k="${esc(r.key)}"><div class="row"><button class="cv" ${can?`data-play="${esc(r.key)}"`:'disabled'} aria-label="${tx(playing?'Pauze':'Speel')} ${esc(r.title)}"><span style="display:block;width:100%;height:100%;${coverCss(r)}"></span>${can?`<i>${ico(playing,20)}</i>`:''}</button>
   <div class="mid"><b><a class="lnk" href="${esc(r.url)}" data-open="${esc(r.url)}">${esc(r.title)}</a></b>
   <span class="sub">${artistsOf(r).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ')}${r.label?` · <button class="lnk" data-l="${esc(r.label)}">${esc(r.label)}</button>`:''}</span>
   <span>${badge(r)} <small>${esc(r.tags.slice(0,3).join(' · '))}</small></span>${why?`<small class="why2">${esc(why)}</small>`:''}</div>
-  <div class="acts">${why?`<button data-fb="${esc(r.key)}" aria-label="Feedback">⋯</button>`:''}<button class="hl ${isLiked(r.key)?'on':''}" data-like="${esc(r.key)}" aria-label="Bewaar" aria-pressed="${isLiked(r.key)}">♥</button><button class="${inCart(r.key)?'on':''}" data-cart="${esc(r.key)}" aria-pressed="${inCart(r.key)}">${inCart(r.key)?'✓':'+'} Mand</button></div></div></div>`;
+  <div class="acts">${why?`<button data-fb="${esc(r.key)}" aria-label="${tx('Feedback')}">⋯</button>`:''}<button class="hl ${isLiked(r.key)?'on':''}" data-like="${esc(r.key)}" aria-label="${tx('Bewaar')}" aria-pressed="${isLiked(r.key)}">♥</button><button class="${inCart(r.key)?'on':''}" data-cart="${esc(r.key)}" aria-pressed="${inCart(r.key)}">${inCart(r.key)?'✓':'+'} ${tx('Mand')}</button></div></div></div>`;
 }
 let BL=[],io=null;
 function fillList(){
   BL=browseList();G.n=40;
   const el=$('glist');
-  el.innerHTML=BL.length?BL.slice(0,G.n).map(rowHtml).join(''):'<div class="empty">Niets gevonden. Probeer een andere zoekterm of genre.</div>';
-  $('gcount').textContent=`${BL.length} resultaten`;
+  el.innerHTML=BL.length?BL.slice(0,G.n).map(rowHtml).join(''):'<div class="empty">'+tx('Niets gevonden. Probeer een andere zoekterm of genre.')+'</div>';
+  $('gcount').textContent=tx('{0} resultaten',BL.length);
   watchEnd();
 }
 function watchEnd(){
@@ -1070,9 +1322,9 @@ function more(){
 function browse(v){
   const cnt={};R.filter(visible).forEach(r=>r.tags.forEach(t=>cnt[t]=(cnt[t]||0)+1));
   const top=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,40);
-  v.innerHTML=`<div class="form"><input id="gq" type="search" placeholder="Zoek artiest, label, titel of genre" aria-label="Zoeken" value="${esc(G.q)}"></div>
-  <div class="genres" role="group" aria-label="Genres"><button class="chip ${G.tag?'':'on'}" data-g="">Alles</button>${top.map(t=>`<button class="chip ${G.tag===t?'on':''}" data-g="${esc(t)}">${esc(t)} ${cnt[t]}</button>`).join('')}</div>
-  <div class="bar"><span class="note" id="gcount"></span><span style="display:flex;gap:6px"><select id="gp" aria-label="Prijs">${opt(PRICES,priceF)}</select><select id="gs" aria-label="Sorteren">${opt(SORTS,G.sort)}</select></span></div>
+  v.innerHTML=`<div class="form"><input id="gq" type="search" placeholder="${tx('Zoek artiest, label, titel of genre')}" aria-label="${tx('Zoeken')}" value="${esc(G.q)}"></div>
+  <div class="genres" role="group" aria-label="${tx('Genres')}"><button class="chip ${G.tag?'':'on'}" data-g="">${tx('Alles')}</button>${top.map(t=>`<button class="chip ${G.tag===t?'on':''}" data-g="${esc(t)}">${esc(t)} ${cnt[t]}</button>`).join('')}</div>
+  <div class="bar"><span class="note" id="gcount"></span><span style="display:flex;gap:6px"><select id="gp" aria-label="${tx('Prijs')}">${opt(prices(),priceF)}</select><select id="gs" aria-label="${tx('Sorteren')}">${opt(SORTS.map(x=>[x[0],tx(x[1])]),G.sort)}</select></span></div>
   <div id="glist"></div><div id="gend" style="height:20px"></div>`;
   $('gq').oninput=e=>{G.q=e.target.value;fillList();};
   $('gs').onchange=e=>{G.sort=e.target.value;fillList();};
@@ -1092,7 +1344,7 @@ $('view').addEventListener('click',e=>{
     else{AU.want=true;auLoad(r);}
     auUi();return;}
   if(d.like){toggleLike(d.like);b.classList.toggle('on',isLiked(d.like));b.setAttribute('aria-pressed',isLiked(d.like));return;}
-  if(d.cart){toggleCart(d.cart);const on=inCart(d.cart);b.classList.toggle('on',on);b.textContent=(on?'✓':'+')+' Mand';b.setAttribute('aria-pressed',on);if(tab==='m')render();return;}
+  if(d.cart){toggleCart(d.cart);const on=inCart(d.cart);b.classList.toggle('on',on);b.textContent=(on?'✓':'+')+' '+tx('Mand');b.setAttribute('aria-pressed',on);if(tab==='m')render();return;}
   if(tab==='g'){const v=d.a||d.l||d.t;if(d.t){G.tag=d.t;browse($('view'));}else{G.q=v;browse($('view'));}$('view').scrollTop=0;return;}
   if(d.a!==undefined)return setFilter({k:'a',v:d.a});
   if(d.l!==undefined)return setFilter({k:'l',v:d.l});
@@ -1104,14 +1356,14 @@ $('view').addEventListener('click',e=>{
 function dl(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click();}
 function saved(v){
   const L=ST.liked.map(byKey).filter(Boolean),H=(ST.heard||[]).map(byKey).filter(r=>r&&!isLiked(r.key));
-  const row=(r,heard)=>`<div class="row">${coverDiv(r,46)}<div class="mid"><b><a class="lnk" href="${esc(r.url)}" data-open="${esc(r.url)}">${esc(r.title)}</a></b><span class="sub">${artistsOf(r).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ')} · <button class="lnk" data-l="${esc(r.label)}">${esc(r.label)}</button></span><span>${badge(r)}</span></div>${heard?`<button data-h="${esc(r.key)}" aria-label="Bewaar">♥</button>`:''}<button data-c="${esc(r.key)}" aria-label="Mand">${inCart(r.key)?'✓ Mand':'+ Mand'}</button><button data-${heard?'hx':'x'}="${esc(r.key)}" aria-label="Verwijder">✕</button></div>`;
+  const row=(r,heard)=>`<div class="row">${coverDiv(r,46)}<div class="mid"><b><a class="lnk" href="${esc(r.url)}" data-open="${esc(r.url)}">${esc(r.title)}</a></b><span class="sub">${artistsOf(r).map(a=>`<button class="lnk" data-a="${esc(a)}">${esc(a)}</button>`).join(', ')} · <button class="lnk" data-l="${esc(r.label)}">${esc(r.label)}</button></span><span>${badge(r)}</span></div>${heard?`<button data-h="${esc(r.key)}" aria-label="${tx('Bewaar')}">♥</button>`:''}<button data-c="${esc(r.key)}" aria-label="${tx('Mand')}">${(inCart(r.key)?'✓ ':'+ ')+tx('Mand')}</button><button data-${heard?'hx':'x'}="${esc(r.key)}" aria-label="${tx('Verwijder')}">✕</button></div>`;
   const LT=(ST.later||[]).map(byKey).filter(r=>r&&!isLiked(r.key)),BA=Object.entries(fbA()).filter(x=>x[1].never);
   v.innerHTML=recSection()+'<div style="height:10px"></div>'
-    +(LT.length?`<div class="bar"><span class="note">Later beluisteren (${LT.length})</span></div>`+LT.map(r=>rowHtml(r).replace('<div class="acts">',`<div class="acts"><button data-lx="${esc(r.key)}" aria-label="Uit Later">✕</button>`)).join('')+'<div style="height:10px"></div>':'')
+    +(LT.length?`<div class="bar"><span class="note">${tx('Later beluisteren ({0})',LT.length)}</span></div>`+LT.map(r=>rowHtml(r).replace('<div class="acts">',`<div class="acts"><button data-lx="${esc(r.key)}" aria-label="${tx('Uit Later')}">✕</button>`)).join('')+'<div style="height:10px"></div>':'')
     +spBox()+'<div style="height:10px"></div>'
-    +(L.length?`<div class="bar"><span class="note">${L.length} bewaard</span><button class="chip" id="ex">Lijst downloaden</button></div>`+L.map(r=>row(r,false)).join(''):'<div class="empty">Nog niets bewaard.</div>')
-    +(H.length?`<div class="bar" style="margin-top:14px"><span class="note">Beluisterd, nog niet gekozen (${H.length})</span><button class="chip" id="hclr">Alles weg</button></div>`+H.map(r=>row(r,true)).join(''):'')
-    +(BA.length?`<div class="bar" style="margin-top:14px"><span class="note">Nooit aanbevelen (tik om terug te zetten)</span></div><div class="bar" style="justify-content:flex-start;flex-wrap:wrap;gap:6px">${BA.map(([k,o])=>`<button class="chip" data-unb="${esc(k)}">${esc(o.n||k)} ✕</button>`).join('')}</div>`:'');
+    +(L.length?`<div class="bar"><span class="note">${tx('{0} bewaard',L.length)}</span><button class="chip" id="ex">${tx('Lijst downloaden')}</button></div>`+L.map(r=>row(r,false)).join(''):'<div class="empty">'+tx('Nog niets bewaard.')+'</div>')
+    +(H.length?`<div class="bar" style="margin-top:14px"><span class="note">${tx('Beluisterd, nog niet gekozen ({0})',H.length)}</span><button class="chip" id="hclr">${tx('Alles weg')}</button></div>`+H.map(r=>row(r,true)).join(''):'')
+    +(BA.length?`<div class="bar" style="margin-top:14px"><span class="note">${tx('Nooit aanbevelen (tik om terug te zetten)')}</span></div><div class="bar" style="justify-content:flex-start;flex-wrap:wrap;gap:6px">${BA.map(([k,o])=>`<button class="chip" data-unb="${esc(k)}">${esc(o.n||k)} ✕</button>`).join('')}</div>`:'');
   spWire();wireModes(v,render);if($('rnew'))$('rnew').onclick=()=>{REC.list=null;render();};
   v.querySelectorAll('[data-lx]').forEach(b=>b.onclick=()=>{laterToggle(b.dataset.lx);render();});
   v.querySelectorAll('[data-unb]').forEach(b=>b.onclick=()=>{delete fbA()[b.dataset.unb];REC.q=[];REC.list=null;save();render();});
@@ -1120,13 +1372,14 @@ function saved(v){
   v.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{toggleLike(b.dataset.h);render();});
   v.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{toggleCart(b.dataset.c);render();});
   if($('hclr'))$('hclr').onclick=()=>{ST.heard=[];save();render();};
-  if($('ex'))$('ex').onclick=()=>dl('onderlaag-bewaard.txt',L.map(r=>`${r.artist} - ${r.title} (${r.label}), ${priceTxt(r)}\n${r.url}`).join('\n\n'));
+  if($('ex'))$('ex').onclick=()=>dl('bassment-saved.txt',L.map(r=>`${r.artist} - ${r.title} (${r.label}), ${priceTxt(r)}\n${r.url}`).join('\n\n'));
 }
-function curSel(id){return `<label class="cursel"><span>Toon prijzen in</span><select id="${id}" aria-label="Munt">${opt(CURS,CUR)}</select></label>`;}
+function curSel(id){return `<label class="cursel"><span>${tx('Toon prijzen in')}</span><select id="${id}" aria-label="${tx('Munt')}">${opt(CURS.map(c=>[c[0],tx(c[1])]),CUR)}</select></label>`;}
+function wireLang(){if($('lng'))$('lng').onchange=e=>setLang(e.target.value);}
 function wireCur(id){if($(id))$(id).onchange=e=>{CUR=e.target.value;localStorage.setItem('cur',CUR);render();};}
 function cartView(v){
   const L=ST.cart.map(byKey).filter(Boolean);
-  if(!L.length){v.innerHTML='<div class="empty">Je mand is leeg.<br>Tik bij een nummer op "+ Mand" om het later te kopen of gratis te downloaden.</div>'+curSel('cs');wireCur('cs');return;}
+  if(!L.length){v.innerHTML=`<div class="empty">${tx('Je mand is leeg.')}<br>${esc(tx('Tik bij een nummer op "+ Mand" om het later te kopen of gratis te downloaden.'))}</div>`+curSel('cs');wireCur('cs');return;}
   const to=CUR||'EUR',P={};let grand=0,approx=false,unk=0;
   L.forEach(r=>{const k=srcName(r),g=P[k]=P[k]||{n:0,free:0,nyp:0,sum:0,orig:{},unk:0};g.n++;
     if(r.price_kind==='nyp'){g.nyp++;return;}
@@ -1135,45 +1388,45 @@ function cartView(v){
       const x=toCur(r.price,c,to);if(x==null){g.unk++;unk++;return;}if(c!==to)approx=true;g.sum+=x;grand+=x;return;}
     g.unk++;unk++;});
   const tbl=Object.keys(P).map(k=>{const g=P[k],o=Object.keys(g.orig).filter(c=>c&&c!==to).map(c=>money(g.orig[c],c)).join(' + ');
-    return `<div class="trow"><div><b>${esc(k)}</b><small>${g.n} item${g.n>1?'s':''}${g.free?` · ${g.free} gratis`:''}${g.nyp?` · ${g.nyp} naam je prijs`:''}${g.unk?` · ${g.unk} prijs onbekend`:''}${o?`<br>origineel ${esc(o)}`:''}</small></div><b>${g.sum>0||g.unk||g.nyp?money(g.sum,to):'gratis'}</b></div>`;}).join('');
+    return `<div class="trow"><div><b>${esc(k)}</b><small>${g.n>1?tx('{0} items',g.n):tx('1 item')}${g.free?' · '+tx('{0} gratis',g.free):''}${g.nyp?' · '+tx('{0} naam je prijs',g.nyp):''}${g.unk?' · '+tx('{0} prijs onbekend',g.unk):''}${o?'<br>'+tx('origineel {0}',esc(o)):''}</small></div><b>${g.sum>0||g.unk||g.nyp?money(g.sum,to):tx('gratis')}</b></div>`;}).join('');
   const groups={};L.forEach(r=>(groups[r.label]=groups[r.label]||[]).push(r));
-  v.innerHTML=`${curSel('cs')}<div class="total"><div class="trow head"><span>Platform</span><span>Te betalen</span></div>${tbl}
-  <div class="trow sum"><b>Totaal${approx?' (omgerekend)':''}</b><b>${approx?'≈ ':''}${money(grand,to)}</b></div>
-  <small class="fine">Minimumprijzen. Bij "naam je prijs" kies je het bedrag zelf${unk?`, en van ${unk} item${unk>1?'s':''} is de prijs nog niet bekend`:''}. Je betaalt op het platform zelf, in de munt van de artiest; je bank rekent om${FXDATE?` (koers ECB ${esc(FXDATE)})`:''}.</small></div>
-  <div class="bar"><button class="go" id="ba">Open alles in je browser</button><button class="chip" id="ex">Lijst downloaden</button></div>`+
-  Object.keys(groups).map(g=>`<div class="grp">${esc(g)}</div>`+groups[g].map(r=>`<div class="row">${coverDiv(r,46)}<div class="mid"><b>${esc(r.title)}</b><small>${esc(r.artist)} · ${esc(srcName(r))}</small><span>${badge(r)}</span></div><button data-b="${esc(r.key)}">${isFree(r)?'Download':'Koop'}</button><button data-x="${esc(r.key)}" aria-label="Uit mand">✕</button></div>`).join('')).join('');
+  v.innerHTML=`${curSel('cs')}<div class="total"><div class="trow head"><span>${tx('Platform')}</span><span>${tx('Te betalen')}</span></div>${tbl}
+  <div class="trow sum"><b>${tx('Totaal')}${approx?' '+tx('(omgerekend)'):''}</b><b>${approx?'≈ ':''}${money(grand,to)}</b></div>
+  <small class="fine">${esc(tx('Minimumprijzen. Bij "naam je prijs" kies je het bedrag zelf.'))}${unk?' '+tx('Van {0} items is de prijs nog niet bekend.',unk):''} ${tx('Je betaalt op het platform zelf, in de munt van de artiest; je bank rekent om.')}${FXDATE?' '+tx('Koers ECB {0}.',esc(FXDATE)):''}</small></div>
+  <div class="bar"><button class="go" id="ba">${tx('Open alles in je browser')}</button><button class="chip" id="ex">${tx('Lijst downloaden')}</button></div>`+
+  Object.keys(groups).map(g=>`<div class="grp">${esc(g)}</div>`+groups[g].map(r=>`<div class="row">${coverDiv(r,46)}<div class="mid"><b>${esc(r.title)}</b><small>${esc(r.artist)} · ${esc(srcName(r))}</small><span>${badge(r)}</span></div><button data-b="${esc(r.key)}">${tx(isFree(r)?'Download':'Koop')}</button><button data-x="${esc(r.key)}" aria-label="${tx('Uit mand')}">✕</button></div>`).join('')).join('');
   wireCur('cs');
   $('ba').onclick=()=>buy(L.slice(0,15).map(r=>r.url));
-  $('ex').onclick=()=>dl('onderlaag-mand.txt',L.map(r=>`${r.artist} - ${r.title} (${r.label}), ${priceTxt(r)}\n${r.url}${SRC[r.source]?'':'?action=buy'}`).join('\n\n')+`\n\nTotaal: ${approx?'≈ ':''}${money(grand,to)}`);
+  $('ex').onclick=()=>dl('bassment-cart.txt',L.map(r=>`${r.artist} - ${r.title} (${r.label}), ${priceTxt(r)}\n${r.url}${SRC[r.source]?'':'?action=buy'}`).join('\n\n')+`\n\n${tx('Totaal')}: ${approx?'≈ ':''}${money(grand,to)}`);
   v.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>buy([byKey(b.dataset.b).url]));
   v.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{toggleCart(b.dataset.x);render();});
 }
-function dlogBox(){return `<details class="box"><summary><b>Geluid-logboek</b> (bij problemen met bellen of Siri)</summary>
-  <p class="note" style="text-align:left">Wat de gsm met het geluid deed. Probeer te bellen of Siri te gebruiken, kom dan hier terug en tik op Kopiëren; plak het in je bericht aan Claude.</p>
-  <pre id="dl" style="white-space:pre-wrap;font-size:.62rem;max-height:40vh;overflow:auto;margin:6px 0">${esc(DLOG.slice(-60).join('\n')||'Nog niets.')}</pre>
-  <div class="bar" style="justify-content:flex-start;gap:6px"><button class="chip" id="dlc">Kopiëren</button><button class="chip" id="dlx">Wissen</button></div></details>`;}
-function dlogWire(){if($('dlc'))$('dlc').onclick=()=>{const t=DLOG.join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{$('dlc').textContent='Gekopieerd ✓';}).catch(()=>{const r=document.createRange();r.selectNodeContents($('dl'));const s=getSelection();s.removeAllRanges();s.addRange(r);});};
+function dlogBox(){return `<details class="box"><summary><b>${tx('Geluid-logboek')}</b> ${tx('(bij problemen met bellen of Siri)')}</summary>
+  <p class="note" style="text-align:left">${tx('Wat de gsm met het geluid deed. Probeer te bellen of Siri te gebruiken, kom dan hier terug en tik op Kopiëren; plak het in je bericht aan Claude.')}</p>
+  <pre id="dl" style="white-space:pre-wrap;font-size:.62rem;max-height:40vh;overflow:auto;margin:6px 0">${esc(DLOG.slice(-60).join('\n')||tx('Nog niets.'))}</pre>
+  <div class="bar" style="justify-content:flex-start;gap:6px"><button class="chip" id="dlc">${tx('Kopiëren')}</button><button class="chip" id="dlx">${tx('Wissen')}</button></div></details>`;}
+function dlogWire(){if($('dlc'))$('dlc').onclick=()=>{const t=DLOG.join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{$('dlc').textContent=tx('Gekopieerd ✓');}).catch(()=>{const r=document.createRange();r.selectNodeContents($('dl'));const s=getSelection();s.removeAllRanges();s.addRange(r);});};
   if($('dlx'))$('dlx').onclick=()=>{DLOG.length=0;localStorage.removeItem('dlog');render();};}
 function sources(v){
-  if(MODE==='static'){v.innerHTML=`<div class="box"><b>${R.length} releases</b><br>Deze versie wordt elke 6 uur automatisch bijgewerkt en zoekt telkens dieper. Laatste update: ${when(GEN)}.</div>${curSel('cs')}${dlogBox()}`;wireCur('cs');dlogWire();return;}
+  if(MODE==='static'){v.innerHTML=`<div class="box"><b>${tx('{0} releases',R.length)}</b><br>${tx('Deze versie wordt elke 6 uur automatisch bijgewerkt en zoekt telkens dieper. Laatste update: {0}.',when(GEN))}</div>${langSel()}${curSel('cs')}${dlogBox()}`;wireCur('cs');wireLang();dlogWire();return;}
   const s=STATS,fr=R.filter(isFree).length,ia=R.filter(r=>r.source==='archive').length,nl=new Set(R.map(r=>lc(r.label))).size;
-  v.innerHTML=`<div class="box"><b>${R.length} releases in je database</b><br>${nl} verschillende labels · ${ia} van Internet Archive<br>${fr} gratis of naam je prijs<br>${s?`${s.pending} in de wachtrij · ${s.labels} labels gevolgd · ${s.errors} mislukt<br>Laatst gezocht: ${when(s.last_crawl)}${s.last_error?`<br><small>Laatste fout: ${esc(s.last_error)}</small>`:''}`:'Even laden…'}</div>
-  <div class="box">De zoeker volgt je labels en kijkt elke 12 uur of er nieuwe releases zijn. Prijzen controleert hij elke week opnieuw. Via MusicBrainz zoekt hij waar artiesten nog meer uitbrachten en met wie ze samenwerken, en uit de netlabels van Internet Archive komt gratis muziek.</div>
-  <label class="box" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="el" style="width:auto;flex:none" ${ELONLY?'checked':''}> Alleen elektronische muziek tonen</label>
-  <div class="form"><input id="su" placeholder="Bandcamp-link, of: artist: Naam / label: Naam" aria-label="Toevoegen"><button class="go" id="sg">Toevoegen</button></div>
-  <p class="note" id="sm">${esc(MSG)}</p>${curSel('cs')}${dlogBox()}`;wireCur('cs');dlogWire();
+  v.innerHTML=`<div class="box"><b>${tx('{0} releases in je database',R.length)}</b><br>${tx('{0} verschillende labels · {1} van Internet Archive',nl,ia)}<br>${tx('{0} gratis of naam je prijs',fr)}<br>${s?`${tx('{0} in de wachtrij · {1} labels gevolgd · {2} mislukt',s.pending,s.labels,s.errors)}<br>${tx('Laatst gezocht: {0}',when(s.last_crawl))}${s.last_error?`<br><small>${tx('Laatste fout: {0}',esc(s.last_error))}</small>`:''}`:tx('Even laden…')}</div>
+  <div class="box">${tx('De zoeker volgt je labels en kijkt elke 12 uur of er nieuwe releases zijn. Prijzen controleert hij elke week opnieuw. Via MusicBrainz zoekt hij waar artiesten nog meer uitbrachten en met wie ze samenwerken, en uit de netlabels van Internet Archive komt gratis muziek.')}</div>
+  <label class="box" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="el" style="width:auto;flex:none" ${ELONLY?'checked':''}> ${tx('Alleen elektronische muziek tonen')}</label>
+  <div class="form"><input id="su" placeholder="${tx('Bandcamp-link, of: artist: Naam / label: Naam')}" aria-label="${tx('Toevoegen')}"><button class="go" id="sg">${tx('Toevoegen')}</button></div>
+  <p class="note" id="sm">${esc(MSG)}</p>${langSel()}${curSel('cs')}${dlogBox()}`;wireCur('cs');wireLang();dlogWire();
   $('el').onchange=e=>{ELONLY=e.target.checked;localStorage.setItem('el',ELONLY?'1':'0');if(cur&&!visible(cur))cur=null;};
   $('sg').onclick=async()=>{const t=$('su').value.trim();
     try{const m=t.match(/^(artist|label)\s*:\s*(.+)$/i);
-      if(m){expand(m[1].toLowerCase()==='artist'?{artist:m[2]}:{label:m[2]});MSG=`Wordt opgezocht op MusicBrainz: ${m[2]}.`;}
-      else{const r=await (await fetch('api/seed',{method:'POST',headers:HDR,body:JSON.stringify({url:t})})).json();MSG=r.ok?`Toegevoegd (${r.kind==='label'?'label of artiest':'release'}). De zoeker pakt het zo op.`:r.error;}
-    }catch(e){MSG='Mislukt.';}$('sm').textContent=MSG;$('su').value='';refresh();};
+      if(m){expand(m[1].toLowerCase()==='artist'?{artist:m[2]}:{label:m[2]});MSG=tx('Wordt opgezocht op MusicBrainz: {0}.',m[2]);}
+      else{const r=await (await fetch('api/seed',{method:'POST',headers:HDR,body:JSON.stringify({url:t})})).json();MSG=r.ok?tx('Toegevoegd ({0}). De zoeker pakt het zo op.',tx(r.kind==='label'?'label of artiest':'release')):r.error;}
+    }catch(e){MSG=tx('Mislukt.');}$('sm').textContent=MSG;$('su').value='';refresh();};
   if(!s)refresh();
 }
 /* ===== Spotify: bewaarde nummers ook in een eigen Spotify-playlist =====
    Officiële koppeling (inloggen bij Spotify met PKCE, geen wachtwoord in de app). Je maakt eenmalig een eigen
    "app" aan op developer.spotify.com en plakt de Client ID in Bronnen. Bewaar je iets, dan zoekt de app het nummer
-   op Spotify (artiest + titel) en zet het in de playlist "Onderlaag – Bewaard". Underground releases staan er
+   op Spotify (artiest + titel) en zet het in de playlist "Bassment – Bewaard". Underground releases staan er
    vaak niet op: die blijven alleen in de app. */
 const SP={id:localStorage.getItem('spc')||'',busy:false,msg:''};
 const spTok=()=>{try{return JSON.parse(localStorage.getItem('spt')||'null');}catch(e){return null;}};
@@ -1190,17 +1443,17 @@ async function spToken(body){const r=await fetch('https://accounts.spotify.com/a
   const old=spTok()||{};localStorage.setItem('spt',JSON.stringify({a:j.access_token,r:j.refresh_token||old.r,exp:Date.now()+(j.expires_in-60)*1000}));}
 // terug van Spotify met ?code=...: inwisselen voor een sleutel en de adresbalk weer opkuisen
 async function spInit(){const u=new URL(location.href),c=u.searchParams.get('code');
-  if(u.searchParams.get('error')){SP.msg='Spotify-koppeling geannuleerd.';history.replaceState(null,'',spRedirect());return;}
+  if(u.searchParams.get('error')){SP.msg=tx('Spotify-koppeling geannuleerd.');history.replaceState(null,'',spRedirect());return;}
   if(!c)return;history.replaceState(null,'',spRedirect());
   try{await spToken({grant_type:'authorization_code',code:c,redirect_uri:spRedirect(),code_verifier:localStorage.getItem('spv')||''});
-    SP.msg='Spotify gekoppeld.';}catch(e){SP.msg='Koppelen mislukt: '+e.message;}}
-async function spApi(path,opt={}){let t=spTok();if(!t)throw new Error('niet gekoppeld');
+    SP.msg=tx('Spotify gekoppeld.');}catch(e){SP.msg=tx('Koppelen mislukt: {0}',e.message);}}
+async function spApi(path,opt={}){let t=spTok();if(!t)throw new Error(tx('niet gekoppeld'));
   if(Date.now()>t.exp){await spToken({grant_type:'refresh_token',refresh_token:t.r});t=spTok();}
   for(let i=0;i<4;i++){const r=await fetch('https://api.spotify.com/v1'+path,Object.assign({},opt,{headers:{Authorization:'Bearer '+t.a,'Content-Type':'application/json'}}));
     if(r.status===429){await new Promise(z=>setTimeout(z,(+r.headers.get('Retry-After')||3)*1000));continue;}
-    if(r.status===401){localStorage.removeItem('spt');throw new Error('opnieuw koppelen nodig');}
+    if(r.status===401){localStorage.removeItem('spt');throw new Error(tx('opnieuw koppelen nodig'));}
     const j=r.status===204?{}:await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error((j.error&&j.error.message)||r.status),{status:r.status});return j;}
-  throw new Error('Spotify is even te druk');}
+  throw new Error(tx('Spotify is even te druk'));}
 // zelfde nummer? namen vergelijken zonder hoofdletters, leestekens en "(Original Mix)"
 const spN=s=>lc(s).replace(/\(.*?\)|\[.*?\]/g,'').replace(/\b(feat|ft)\b.*$/,'').replace(/[^a-z0-9]+/g,' ').trim();
 const spSame=(a,b)=>{a=spN(a);b=spN(b);return !!a&&!!b&&(a===b||a.includes(b)||b.includes(a));};
@@ -1215,37 +1468,38 @@ async function spFind(r){const as=artistsOf(r),a=as[0]||r.artist,t=r.title.repla
   return '-';}
 const spPl=()=>{try{return JSON.parse(localStorage.getItem('spl')||'null');}catch(e){return null;}};
 async function spPlaylist(){const o=spPl();if(o&&o.id)return o.id;let j;
-  const body=JSON.stringify({name:'Onderlaag – Bewaard',public:false,description:'Bewaarde nummers uit Onderlaag'});
+  const body=JSON.stringify({name:tx('Bassment – Bewaard'),public:false,description:tx('Bewaarde nummers uit Bassment')});
   try{j=await spApi('/me/playlists',{method:'POST',body});}
   catch(e){const me=await spApi('/me');j=await spApi(`/users/${encodeURIComponent(me.id)}/playlists`,{method:'POST',body});}
   localStorage.setItem('spl',JSON.stringify({id:j.id,url:j.external_urls&&j.external_urls.spotify||('https://open.spotify.com/playlist/'+j.id)}));return j.id;}
 async function spAdd(pl,uris){const body=JSON.stringify({uris});
   try{return await spApi(`/playlists/${pl}/items`,{method:'POST',body});}
-  catch(e){if(e.status===404&&/not found/i.test(e.message)){localStorage.removeItem('spl');throw new Error('playlist niet gevonden, probeer opnieuw');}
+  catch(e){if(e.status===404&&/not found/i.test(e.message)){localStorage.removeItem('spl');throw new Error(tx('playlist niet gevonden, probeer opnieuw'));}
     return await spApi(`/playlists/${pl}/tracks`,{method:'POST',body});}}
 // alle bewaarde nummers die nog niet op Spotify gezet of gezocht zijn
 async function spSync(){if(SP.busy||!spTok()||!SP.id)return;SP.busy=true;
   try{const m=spMap(),todo=ST.liked.filter(k=>!m[k]).map(byKey).filter(Boolean),add=[];
     for(const r of todo){m[r.key]=await spFind(r);if(m[r.key]!=='-')add.push(m[r.key]);localStorage.setItem('spm',JSON.stringify(m));}
     if(add.length){const pl=await spPlaylist();for(let i=0;i<add.length;i+=100)await spAdd(pl,add.slice(i,i+100));}
-    SP.msg=todo.length?`${add.length} van ${todo.length} nieuwe nummers op Spotify gevonden en toegevoegd.`:SP.msg;}
+    SP.msg=todo.length?tx('{0} van {1} nieuwe nummers op Spotify gevonden en toegevoegd.',add.length,todo.length):SP.msg;}
   catch(e){SP.msg='Spotify: '+e.message;}
   SP.busy=false;if(tab==='s'||tab==='b')render();}
 function spBox(){const t=spTok(),P=spPl(),m=spMap(),L=ST.liked,f=L.filter(k=>m[k]&&m[k]!=='-').length,nf=L.filter(k=>m[k]==='-').length;
-  if(!SP.id||!t)return `<div class="box"><b>Spotify-playlist</b><br>Zet je bewaarde nummers ook in een eigen Spotify-playlist. Eenmalig instellen:<br>
-  1. Ga op een computer naar developer.spotify.com, log in en kies "Create app".<br>
-  2. Naam en beschrijving: wat je wil (bv. Onderlaag). Bij "Redirect URI" plak je: <code style="word-break:break-all">${esc(spRedirect())}</code><br>
-  3. Vink "Web API" aan en bewaar. Kopieer de "Client ID" en plak die hieronder.<br>
-  <div class="form" style="margin-top:8px"><input id="spc" placeholder="Client ID" value="${esc(SP.id)}" aria-label="Spotify Client ID"><button class="go" id="spGo">Koppel</button></div>
+  if(!SP.id||!t)return `<div class="box"><b>${tx('Spotify-playlist')}</b><br>${tx('Zet je bewaarde nummers ook in een eigen Spotify-playlist. Eenmalig instellen:')}<br>
+  ${esc(tx('1. Ga op een computer naar developer.spotify.com, log in en kies "Create app".'))}<br>
+  ${esc(tx('2. Naam en beschrijving: wat je wil (bv. Bassment). Bij "Redirect URI" plak je:'))} <code style="word-break:break-all">${esc(spRedirect())}</code><br>
+  ${esc(tx('3. Vink "Web API" aan en bewaar. Kopieer de "Client ID" en plak die hieronder.'))}<br>
+  <div class="form" style="margin-top:8px"><input id="spc" placeholder="Client ID" value="${esc(SP.id)}" aria-label="Spotify Client ID"><button class="go" id="spGo">${tx('Koppel')}</button></div>
   ${SP.msg?`<small>${esc(SP.msg)}</small>`:''}</div>`;
-  return `<div class="box"><b>Spotify-playlist</b><br>${f} van ${L.length} bewaarde nummers staan op Spotify${nf?`, ${nf} staan er (nog) niet op`:''}.${SP.busy?'<br>Bezig met zoeken…':''}${SP.msg?`<br><small>${esc(SP.msg)}</small>`:''}
-  <div class="bar" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap">${P&&P.url?`<a class="chip" href="${esc(P.url)}" target="_blank" rel="noopener">Open playlist op Spotify ↗</a>`:''}<button class="chip" id="spS">Nu bijwerken</button><button class="chip" id="spR">Niet-gevonden opnieuw zoeken</button><button class="chip" id="spX">Ontkoppelen</button></div></div>`;}
+  return `<div class="box"><b>${tx('Spotify-playlist')}</b><br>${tx('{0} van {1} bewaarde nummers staan op Spotify',f,L.length)}${nf?tx(', {0} staan er (nog) niet op',nf):''}.${SP.busy?'<br>'+tx('Bezig met zoeken…'):''}${SP.msg?`<br><small>${esc(SP.msg)}</small>`:''}
+  <div class="bar" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap">${P&&P.url?`<a class="chip" href="${esc(P.url)}" target="_blank" rel="noopener">${tx('Open playlist op Spotify ↗')}</a>`:''}<button class="chip" id="spS">${tx('Nu bijwerken')}</button><button class="chip" id="spR">${tx('Niet-gevonden opnieuw zoeken')}</button><button class="chip" id="spX">${tx('Ontkoppelen')}</button></div></div>`;}
 function spWire(){
   if($('spGo'))$('spGo').onclick=()=>{SP.id=$('spc').value.trim();localStorage.setItem('spc',SP.id);if(SP.id)spLogin();};
   if($('spS'))$('spS').onclick=()=>{SP.msg='';spSync();render();};
   if($('spR'))$('spR').onclick=()=>{const m=spMap();for(const k in m)if(m[k]==='-')delete m[k];localStorage.setItem('spm',JSON.stringify(m));SP.msg='';spSync();render();};
-  if($('spX'))$('spX').onclick=()=>{['spt','spm'].forEach(k=>localStorage.removeItem(k));SP.msg='Ontkoppeld. Je playlist op Spotify blijft bestaan.';render();};}
+  if($('spX'))$('spX').onclick=()=>{['spt','spm'].forEach(k=>localStorage.removeItem(k));SP.msg=tx('Ontkoppeld. Je playlist op Spotify blijft bestaan.');render();};}
 [['D','d'],['G','g'],['S','s'],['M','m'],['B','b']].forEach(x=>$('t'+x[0]).onclick=()=>go(x[1]));
+staticUi();
 spInit();
 boot();
 </script></body></html>

@@ -1,4 +1,4 @@
-# Onderlaag, computer-app
+# Bassment (vroeger Onderlaag), computer-app
 
 ## Starten (gratis, niets te installeren behalve Python en Chrome of Edge)
 - Mac of Linux:  ./start.sh          (iPad-formaat: ./start.sh ipad)
