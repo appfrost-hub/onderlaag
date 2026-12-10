@@ -107,6 +107,53 @@ artist: Gant-Man
 artist: Derrick Carter
 artist: Boo Williams
 
+# --- dubstep en dub: Bristol "purple sound" (zoals Joker), deep/dub dubstep en UK bass
+# Bandcamp-links niet zelf gecontroleerd (foute links worden overgeslagen)
+https://hyperdub.bandcamp.com
+https://deepmedimusik.bandcamp.com
+https://tectonicrecordings.bandcamp.com
+https://timedance.bandcamp.com
+https://sneakersocialclub.bandcamp.com
+https://infernalsounds.bandcamp.com
+label: Kapsize
+label: Tectonic
+label: Deep Medi Musik
+label: DMZ
+label: Punch Drunk
+label: Hyperdub
+label: Tempa
+label: Bandulu
+label: Gorgon Sound
+label: Peng Sound
+label: Chestplate
+label: Swamp81
+label: Timedance
+artist: Joker
+artist: Guido
+artist: Gemmy
+artist: Rustie
+artist: Starkey
+artist: Ikonika
+artist: Zomby
+artist: Kode9
+artist: Swindle
+artist: Hyroglifics
+artist: Kahn
+artist: Neek
+artist: Gantz
+artist: Commodo
+artist: Mala
+artist: Coki
+artist: Loefah
+artist: Pinch
+artist: Peverelist
+artist: Kryptic Minds
+artist: Hodge
+artist: Batu
+artist: J:Kenzo
+artist: Kromestar
+artist: Om Unit
+
 # --- andere bronnen dan Bandcamp: "audius: zoekterm" (gratis nummers) en "mixcloud: zoekterm" (DJ-mixen)
 audius: ghetto house
 audius: jackin house
@@ -119,6 +166,9 @@ audius: trip hop
 audius: dub techno
 audius: minimal
 audius: uk bass
+audius: dubstep
+audius: deep dubstep
+audius: purple sound
 audius: downtempo
 # mixcloud (DJ-mixen, uitgezet): slap funk
 # mixcloud (DJ-mixen, uitgezet): dirty house
