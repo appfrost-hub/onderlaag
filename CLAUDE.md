@@ -1,8 +1,9 @@
-# Onderlaag: overdracht voor Claude Code
+# Bassment (repo/bestanden heten nog onderlaag): overdracht voor Claude Code
 
 Antwoord de gebruiker in het Nederlands (Vlaanderen). Hij is geen programmeur: leg stappen simpel uit, op Windows.
 
 ## Wat het is
+Zichtbare naam: **Bassment** (titel, kop, manifest, Spotify-playlist "Bassment – Bewaard"). Repo, URL, `onderlaag.py`, header `X-Onderlaag` en localStorage-sleutels blijven ongewijzigd, zodat bewaarde gegevens blijven.
 Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (electro, breaks, IDM, downtempo, trip-hop, dub techno, minimal, UK bass, club). Doel: kleine, obscure releases, veel variatie in labels en genres, gratis te draaien, altijd nieuwe en ook oude parels.
 
 ## Bestanden
@@ -36,7 +37,7 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 - Muziek start vanzelf (`AU.want`, eerste tik ergens geeft geluid vrij) en ook bij elke nieuwe kaart; blijft spelen op andere tabbladen, met een knop bovenaan (`#np`, `npUi()`). `choose()` kiest 92% van de tijd een kaart met werkende afspeellink (`streamOk`: vervaltijd uit `token=` in de link). Het beeld staat (bijna) stil zolang er niets speelt. Zonder meeluisteren pulseert het op `bpm`/`beat0` en `currentTime`. Geen knoppen meer op het beeld: scène, laag (`pickLy`) en effecten kiest de app zelf.
 - Beat: eigen speler (`AU`, `playerArea()`) speelt `stream` (Bandcamp mp3-128 uit `data-tralbum`, of Audius `/v1/tracks/{id}/stream`). Element `AU.a` met `crossOrigin` hangt aan een WebAudio-analyser (echte beat, zelfregelend volume); geeft de server geen CORS, dan speelt `AU.b` zonder analyse (beat nagebootst, 124 bpm); faalt ook dat (verlopen Bandcamp-link), dan de iframe-speler van het platform. Geen toestemmingsvragen meer (getDisplayMedia is weg). ONGETEST: of bcbits.com CORS toelaat en hoe lang Bandcamp-streamlinks geldig zijn (`stream_t` = moment van ophalen).
 - Veiligheid tegen razend doorspringen: `auGuard()` stopt na 3 laadfouten in 45 s of zonder internet (`AU.stop`, melding in de speler, opnieuw = op afspelen tikken; `auToggle` laadt dan opnieuw); `ended` na <20 s telt als fout; vanzelf verder hoogstens 6 keer per minuut (`AU.nx`).
-- App-icoon: felgroene plaat (klein) op paars (`icon-*.png`, `apple-touch-icon.png`, gemaakt met PIL); cache `sw.js` v4.
+- App-icoon: felgroene plaat (klein) op paars (`icon-*.png`, `apple-touch-icon.png`, gemaakt met PIL); cache `sw.js` `bassment-v5`.
 - Swipe pas na ≥150 px (42% van de kaart). Like opent een venster: er wordt pas iets bewaard na een expliciete keuze, buiten tikken annuleert.
 - Op de kaart staat het jaar van de release (`yearOf`, uit `date`) in plaats van de vroegere tag "nieuw".
 - Klikbare titel (opent de pagina in de standaardbrowser via `/api/open`), artiest, label en tags. Tag aantikken opent een filtervenster (meerdere tags, "één van" of "alle").
@@ -47,6 +48,11 @@ Tinder-achtige swipe-app om underground elektronische muziek te ontdekken (elect
 - Vormgeving "poster" (ontwerp C): licht papier `--bg:#f1efe8`, zwarte lijnen van 2px, geen afgeronde hoeken, vette koppen (`--disp`), mono labels in hoofdletters (`--mono`), felgroen accent `--acc:#c6ff3d`. Knoppen Ontdek: Skip / Bewaar / Mand.
 - Valuta: `CUR` (localStorage `cur`, kiezen in Mand en Bronnen; leeg = origineel). Koersen van de ECB: `rates()` in onderlaag.py, in `data.json` (`rates`) en `/api/stats`; anders `FX0` in index.html. `amt()` toont omgerekend met ≈. Mand toont een totaal per platform in de gekozen munt.
 - Mand: opent Bandcamp-koopstappen (`?action=buy`) in de gewone browser. Er wordt nooit betaald in de app.
+
+## Talen (index.html)
+- NL, EN, FR, DE, ES, 中文. `tx(nl, ...args)` vertaalt; sleutel = de Nederlandse tekst, `TR[sleutel]=[en,fr,de,es,zh]`, `{0}` = ingevulde waarde; ontbreekt er een, dan Nederlands. Nieuwe tekst in de app = altijd via `tx()` en een regel in `TR` toevoegen.
+- `LANG`: localStorage `lang`, anders de taal van de gsm (`guessLang`, anders Engels). Keuze in Bronnen (`langSel`/`wireLang`/`setLang`). `staticUi()` zet tabbladen en menu. `LOC()` = locale voor bedragen en datums.
+- Het Geluid-logboek (`dlog`) blijft Nederlands (voor ons).
 
 ## Aanbevelingen (REC, index.html)
 - Modulair blok `REC`/`REC_W` (alle gewichten in `REC_W`, niets hardcoded in de logica): index (`recIndex`: idf per tag, genretags tellen 1, andere 0,4; labels die een artiest delen = zelfde scène), profiel (`recSeeds`: bewaard, mand, later, feedback `ST.fb.t`, ctx = net gespeeld), gelijkenis (`pairSim`: tags, klank `_f`, bpm ±6, scène; beste zaadje 60% + top 5 40%), ontdekscore (`recDisc`: weinig fans, klein label, nieuwe artiest, zeldzame tags), straffen (recent aanbevolen artiest via `ST.recHist`, al veel bewaard, "minder van artiest" vervalt in 21 dagen, "nooit" = weg, ook uit `pool()`), MMR-reeks (`recRank`: max per artiest/label). Modi Vertrouwd/Gebalanceerd/Avontuurlijk (`REC_W.modes`, localStorage `rm`). Uitleg `recWhy` → `REC.why[key]`.
