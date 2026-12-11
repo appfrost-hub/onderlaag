@@ -100,11 +100,21 @@ def off_genre(tags):
     return any(OFF_GENRE.search(OK_GENRE.sub('', str(t).lower())) for t in tags)
 
 
-LONG = 15 * 60          # langer dan 15 minuten = bijna altijd een DJ-mix of liveset, geen los nummer
+LONG, VERY_LONG = 15 * 60, 30 * 60
+# Lang nummer mag (sommige tracks duren 15 minuten of meer). Een mix = meerdere nummers achter elkaar in één bestand:
+# langer dan 30 min, of langer dan 15 min met een tracklijst in de beschrijving (tijden zoals 00:00, 04:32, 09:10).
+TIMESTAMP = re.compile(r'(?<![\d:])\d{1,2}:\d{2}(?::\d{2})?(?![\d:])')
+TRACKLIST = re.compile(r'track\s*-?\s*list|tracklisting|\bsetlist\b', re.I)
+
+
+def has_tracklist(text):
+    text = str(text or '')
+    return len(set(TIMESTAMP.findall(text))) >= 3 or bool(TRACKLIST.search(text))
 
 
 def is_long(r):
-    return (r.get('dur') or 0) > LONG
+    d = r.get('dur') or 0
+    return d > VERY_LONG or (d > LONG and bool(r.get('tl')))
 
 
 def not_club(r):
@@ -485,6 +495,21 @@ def bandcamp_stream(t):
     return mm.group(1).replace('\\/', '/') if mm else ''
 
 
+def about_text(t):
+    """Beschrijving en credits van de releasepagina (daarin staat bij een mix meestal de tracklijst)."""
+    out = []
+    mm = re.search(r'data-tralbum="([^"]*)"', t)
+    if mm:
+        try:
+            c = json.loads(html.unescape(mm.group(1))).get('current') or {}
+            out += [str(c.get('about') or ''), str(c.get('credits') or '')]
+        except Exception:
+            pass
+    for m in re.finditer(r'<div class="tralbumData tralbum-(?:about|credits)"[^>]*>(.*?)</div>', t, re.S):
+        out.append(html.unescape(re.sub(r'<[^>]+>', '\n', m.group(1))))
+    return '\n'.join(out)
+
+
 def stream_dur(t):
     """Lengte (s) van het nummer dat de app afspeelt (het eerste beluisterbare); 0 = onbekend."""
     mm = re.search(r'data-tralbum="([^"]*)"', t)
@@ -543,7 +568,7 @@ def parse_release(t, url):
             'artist': artist.strip(), 'label': label.strip(), 'label_url': f'https://{host}',
             'cover': m.get('og:image', ''), 'tags': tags[:10], 'date': date, 'fans': fans, 'related': related,
             'price_kind': pk, 'price': pa, 'currency': pc, 'priced': int(time.time()),
-            'stream': stream, 'stream_t': int(time.time()) if stream else 0, 'dur': stream_dur(t)}
+            'stream': stream, 'stream_t': int(time.time()) if stream else 0, 'dur': stream_dur(t), 'tl': has_tracklist(about_text(t))}
 
 
 def label_items(t, base):
@@ -744,7 +769,7 @@ def do_audius(task):
         tags = as_tags([d.get('genre') or ''] + as_tags(d.get('tags')) + [d.get('mood') or ''])
         if term.lower() not in tags:
             tags.insert(1, term.lower())
-        if off_genre(tags) or is_mix(d.get('title'), tags) or (d.get('duration') or 0) > 15 * 60:   # lang = bijna altijd een DJ-mix
+        if off_genre(tags) or is_mix(d.get('title'), tags) or is_long({'dur': d.get('duration') or 0, 'tl': has_tracklist(d.get('description'))}):   # mix = meerdere nummers
             continue
         name = str(u.get('name') or u.get('handle') or 'onbekende artiest')[:120]
         save_release({
@@ -978,7 +1003,7 @@ def do_stream(row, now):
             return f"geen speler gevonden: {row['url']}"
         if is_long(p):
             run('DELETE FROM releases WHERE key IN (?, ?)', (p['key'], row['key']))
-            return f"verwijderd (langer dan 15 min, mix): {p['artist']} - {p['title']}"
+            return f"verwijderd (mix: meerdere nummers in één bestand): {p['artist']} - {p['title']}"
         if not_club(p):
             run('DELETE FROM releases WHERE key IN (?, ?)', (p['key'], row['key']))
             mark_bad(p['label_url'] or row['label_url'])
@@ -1070,7 +1095,7 @@ def crawl_step():
             r = parse_release(t, url)
             if r and is_long(r):
                 run('DELETE FROM releases WHERE key=?', (r['key'],))
-                msg = f"overgeslagen (langer dan 15 min, mix): {r['artist']} - {r['title']}"
+                msg = f"overgeslagen (mix: meerdere nummers in één bestand): {r['artist']} - {r['title']}"
             elif r and not_club(r):
                 run('DELETE FROM releases WHERE key=?', (r['key'],))   # ook de lichte versie van de labelpagina weg
                 mark_bad(r['label_url'])

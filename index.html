@@ -819,7 +819,7 @@ function autoNext(listened,full){const prev=AU.r;if(prev&&listened){heardAdd(pre
   autoNext(true,true);}));
 [AU.a,AU.b].forEach(el=>el.addEventListener('timeupdate',()=>{if(el===AU.el&&el.currentTime>10&&(AU.errs&&AU.errs.length||AU.stop)){AU.errs=[];AU.stop='';}}));
 [AU.a,AU.b].forEach(el=>el.addEventListener('loadedmetadata',()=>{if(el!==AU.el||el.src===SILENT||!AU.r)return;
-  if(isFinite(el.duration)&&el.duration>LONG_S){const k=AU.r.key;LONGK.add(k);try{localStorage.setItem('long',JSON.stringify([...LONGK].slice(-3000)));}catch(e){}
+  if(isFinite(el.duration)&&el.duration>LONG_S){const k=AU.r.key;LONGK.add(k);try{localStorage.setItem('long2',JSON.stringify([...LONGK].slice(-3000)));}catch(e){}
     dlog('mix overgeslagen ('+Math.round(el.duration/60)+' min): '+AU.r.title);el.pause();autoNext(false);}}));
 // Logboek van wat de gsm met het geluid doet (Bronnen > Geluid-logboek): zo zien we op een echte iPhone wat er
 // gebeurt bij bellen, Siri en CarPlay. Blijft bewaard (laatste 80 regels), alleen op dit toestel.
@@ -920,8 +920,8 @@ function playerArea(){           // altijd onze eigen speler; zonder afspeellink
 /* ontdekken: kiezen met variatie */
 const ELEC=/electr|idm|techno|house|break|jungle|drum.?(and|n|&).?bass|dnb|\bdub|downtempo|ambient|glitch|trip.?hop|synth|acid|\bbass|garage|footwork|trance|leftfield|minimal|rave|\bclub|dance|\bedm|darkwave|vaporwave|chiptune|\bebm|industrial|modular|sound design|abstract|lo-?fi beats|electronica|grime|dubstep|uk bass/;
 let ELONLY=localStorage.getItem('el')!=='0';
-// langer dan 15 minuten = een mix of liveset, geen los nummer: weg (de zoeker meet het ook, dit vangt de rest op)
-const LONG_S=15*60,LONGK=new Set((()=>{try{return JSON.parse(localStorage.getItem('long')||'[]');}catch(e){return [];}})());
+// langer dan 30 minuten = zeker een mix of liveset (meerdere nummers): weg. Tussen 15 en 30 min beslist de zoeker (tracklijst).
+const LONG_S=30*60,LONGK=new Set((()=>{try{return JSON.parse(localStorage.getItem('long2')||'[]');}catch(e){return [];}})());
 // alleen club en trippy: zelfde lijst als OFF_GENRE/OK_GENRE in onderlaag.py
 const OFFG=/metal\b|metalcore|grindcore|\bgrind\b|cybergrind|digigrind|punk|\brock\b|deathrock|grunge|\bemo\b|screamo|post.?hardcore|hardcore punk|thrash|crust|sludge|stoner|^doom$|doom metal|\bfolk\b|americana|country|bluegrass|blues|gospel|christian|worship|\bsurf\b|\bska\b|singer.?songwriter|\bindie\b(?! dance)|indiepop|pop\b|\bpop|gaze\b|hip.?hop|\brap\b|^trap$|horrorcore|boom bap|^jazz$|free jazz|classical|orchestral|baroque|opera\b|a capella|chamber|^new wave$|\bglam\b|adult contemporary|neo soul|^reggae$|roots reggae/,OKG=/cyberpunk|dreampunk|solarpunk|steampunk|vaporpunk|planet rock|breakgaze|abstract hip.?hop|instrumental hip.?hop/g;
 const offGenre=r=>r.tags.some(t=>OFFG.test(lc(t).replace(OKG,'')));
@@ -937,7 +937,7 @@ const MIXOK=new Set(['original','extended','club','radio','dub','vip','instrumen
 const MIXTAG=new Set(['dj mix','djmix','cdjmix','mix','mixtape','mix tape','dj set','live set','podcast','radio show','dj']);
 function isMix(r){const t=lc(r.title);if(MIXT.test(t)||r.tags.some(x=>MIXTAG.has(lc(x).trim())))return true;
   const re=/([a-z0-9']+)?[\s\-(\[.#]*\bmix\b/g;let m;while((m=re.exec(t))){if(!MIXOK.has(m[1]||''))return true;}return false;}
-const visible=r=>!LONGK.has(r.key)&&!(r.dur>LONG_S)&&!sold(r)&&!r._x&&!r._m&&!notDance(r)&&(!ELONLY||elec(r));
+const visible=r=>!LONGK.has(r.key)&&!sold(r)&&!r._x&&!r._m&&!notDance(r)&&(!ELONLY||elec(r));
 function match(r){
   if(!filter)return true;const v=lc(filter.v);
   if(filter.k==='a')return artistsOf(r).some(x=>lc(x)===v);
