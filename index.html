@@ -147,6 +147,8 @@ const TR={
 '★ Bewaard: {0}':['★ Saved: {0}','★ Gardé : {0}','★ Gemerkt: {0}','★ Guardado: {0}','★ 已收藏：{0}'],
 'In de auto (CarPlay) en op het vergrendelscherm: knop ⏮ = bewaren':['In the car (CarPlay) and on the lock screen: ⏮ button = save','En voiture (CarPlay) et sur l’écran verrouillé : bouton ⏮ = garder','Im Auto (CarPlay) und auf dem Sperrbildschirm: Taste ⏮ = merken','En el coche (CarPlay) y en la pantalla de bloqueo: botón ⏮ = guardar','在车上（CarPlay）和锁屏上：⏮ 键 = 收藏'],
 'Uit: knop ⏮ = vorig nummer. ⏭ = volgend nummer.':['Off: ⏮ = previous track. ⏭ = next track.','Désactivé : ⏮ = morceau précédent. ⏭ = morceau suivant.','Aus: ⏮ = vorheriger Track. ⏭ = nächster Track.','Desactivado: ⏮ = tema anterior. ⏭ = tema siguiente.','关闭时：⏮ = 上一首，⏭ = 下一首。'],
+'Na het uittrekken van CarPlay: vanzelf verder spelen zodra je oortjes verbinden (binnen 10 min)':['After unplugging CarPlay: keep playing automatically once your earphones connect (within 10 min)','Après avoir débranché CarPlay : reprendre automatiquement dès que tes écouteurs se connectent (dans les 10 min)','Nach dem Trennen von CarPlay: automatisch weiterspielen, sobald deine Kopfhörer verbunden sind (innerhalb von 10 Min.)','Tras desconectar CarPlay: seguir sonando solo en cuanto se conecten tus auriculares (en 10 min)','拔下 CarPlay 后：耳机连接时自动继续播放（10 分钟内）'],
+'Uittrekken stopt de muziek altijd.':['Unplugging always stops the music.','Débrancher arrête toujours la musique.','Trennen stoppt die Musik immer.','Desconectar siempre detiene la música.','拔下时音乐总会停止。'],
 'Taal':['Language','Langue','Sprache','Idioma','语言'],
 'Origineel (niet omrekenen)':['Original (no conversion)','Original (pas de conversion)','Original (nicht umrechnen)','Original (sin convertir)','原始币种（不换算）'],
 '€ euro':['€ euro','€ euro','€ Euro','€ euro','€ 欧元'],
@@ -858,11 +860,17 @@ function back(why){dlog(why);if(!AU.sys||!AU.call)return;const d=AU.det;if(d&&d.
   setTimeout(()=>{if(asBusy())return;AU.call=false;resumeSys(0,1);},1500);}
 // ander geluidstoestel (CarPlay, bluetooth, oortjes in of uit): pauzeren, zodat er niets in je broekzak blijft spelen
 try{if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>{AU.devT=performance.now();dlog('geluid wisselt van toestel');
+  const was=!!(AU.el&&!AU.el.paused)||performance.now()-(AU.sysT||-1e9)<3000;   // speelde er net nog muziek (of pauzeerde de gsm ze net zelf)?
   // bij een gesprek wisselt het geluid ook van toestel (oortjes/CarPlay gaan naar bellen): dat is geen 'los', dus even afwachten
   setTimeout(()=>{const now=performance.now();
     if(isInt()||AU.call||now-(AU.callEnd||-1e9)<10000||now-(AU.callStart||-1e9)<10000){dlog('toestelwissel door gesprek: genegeerd');return;}
-    AU.devX=now;AU.sys=false;
-    if(AU.el&&!AU.el.paused){AU.want=false;AU.call=false;AU.tp=now;AU.el.pause();auUi();dlog('gepauzeerd (CarPlay/oortjes)');}},1200);});}catch(e){}
+    // gsm uit de auto getrokken en daarna (5 s tot 10 min later) een nieuw toestel, bv. je oortjes: Bassment speelt zelf verder
+    const u=AU.unplug,w=was||now-(AU.sysT||-1e9)<4500;   // de gsm pauzeert soms zelf, net voor of na deze melding
+    if(u&&EARRES&&AU.el&&AU.el.paused&&!w&&now-u>5000&&now-u<600000){AU.unplug=0;AU.want=true;AU.sys=false;AU.tp=0;
+      AU.el.play().then(()=>{dlog('nieuw toestel (oortjes?): verder gespeeld');auUi();}).catch(e=>dlog('verder spelen mislukt: '+(e&&e.name||e)));return;}
+    AU.devX=now;AU.sys=false;if(w)AU.unplug=now;
+    if(AU.el&&!AU.el.paused){AU.want=false;AU.call=false;AU.tp=now;AU.el.pause();auUi();dlog('gepauzeerd (CarPlay/oortjes los)');}
+    msState();},1200);});}catch(e){}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){dlog('app naar achtergrond');detCheck();}else back('app terug open');});
 window.addEventListener('pageshow',()=>back('pagina terug'));
 // bediening op het vergrendelscherm en in het meldingencentrum
@@ -1407,8 +1415,10 @@ function saved(v){
   if($('ex'))$('ex').onclick=()=>dl('bassment-saved.txt',L.map(r=>`${r.artist} - ${r.title} (${r.label}), ${priceTxt(r)}\n${r.url}`).join('\n\n'));
 }
 function curSel(id){return `<label class="cursel"><span>${tx('Toon prijzen in')}</span><select id="${id}" aria-label="${tx('Munt')}">${opt(CURS.map(c=>[c[0],tx(c[1])]),CUR)}</select></label>`;}
-const carBox=()=>`<label class="box" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="cs2" style="width:auto;flex:none" ${CARSAVE?'checked':''}> <span>${tx('In de auto (CarPlay) en op het vergrendelscherm: knop ⏮ = bewaren')}<br><small>${tx('Uit: knop ⏮ = vorig nummer. ⏭ = volgend nummer.')}</small></span></label>`;
-function wireCar(){if($('cs2'))$('cs2').onchange=e=>{CARSAVE=e.target.checked;localStorage.setItem('carsave',CARSAVE?'1':'0');};}
+let EARRES=localStorage.getItem('earres')!=='0';
+const earBox=()=>`<label class="box" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="er2" style="width:auto;flex:none" ${EARRES?'checked':''}> <span>${tx('Na het uittrekken van CarPlay: vanzelf verder spelen zodra je oortjes verbinden (binnen 10 min)')}<br><small>${tx('Uittrekken stopt de muziek altijd.')}</small></span></label>`;
+const carBox=()=>earBox()+`<label class="box" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="cs2" style="width:auto;flex:none" ${CARSAVE?'checked':''}> <span>${tx('In de auto (CarPlay) en op het vergrendelscherm: knop ⏮ = bewaren')}<br><small>${tx('Uit: knop ⏮ = vorig nummer. ⏭ = volgend nummer.')}</small></span></label>`;
+function wireCar(){if($('er2'))$('er2').onchange=e=>{EARRES=e.target.checked;localStorage.setItem('earres',EARRES?'1':'0');};if($('cs2'))$('cs2').onchange=e=>{CARSAVE=e.target.checked;localStorage.setItem('carsave',CARSAVE?'1':'0');};}
 function wireLang(){if($('lng'))$('lng').onchange=e=>setLang(e.target.value);}
 function wireCur(id){if($(id))$(id).onchange=e=>{CUR=e.target.value;localStorage.setItem('cur',CUR);render();};}
 function cartView(v){
