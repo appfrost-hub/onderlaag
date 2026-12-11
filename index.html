@@ -856,7 +856,25 @@ function resumeSys(ms,n=0){setTimeout(()=>{if(!AU.sys||!AU.el||!AU.el.paused)ret
 // terug in de app: dan is het gesprek voorbij; context opnieuw starten en verder spelen
 // Alleen na een echte onderbreking (gesprek, Siri). Stopte de muziek om een andere reden (CarPlay of oortjes los),
 // dan blijft ze stil tot jij op afspelen tikt.
-function back(why){dlog(why);if(!AU.sys||!AU.call)return;const d=AU.det;if(d&&d.state!=='running'&&d.resume)d.resume().catch(()=>{});
+// play via vergrendelscherm, CarPlay of oortjes: ook nadat een andere app (Instagram, TikTok...) het geluid overnam
+function remotePlay(){AU.want=true;AU.sys=false;AU.call=false;AU.errs=[];AU.nx=[];AU.stop='';dlog('play via vergrendelscherm/auto/oortjes');
+  try{const as=navigator.audioSession;if(as)as.type='playback';}catch(e){}
+  const d=AU.det;if(d&&d.state!=='running'&&d.resume)d.resume().then(()=>dlog('context terug aan')).catch(e=>dlog('context: '+(e&&e.name||e)));
+  const el=AU.el;
+  if(!el||el.src===SILENT){if(cur&&hasStream(cur)){AU.key=null;auLoad(cur);}else autoNext(false);msState();return;}
+  el.play().then(()=>{dlog('speelt weer');auUi();msState();}).catch(e=>{dlog('play geweigerd: '+(e&&e.name||e)+', opnieuw laden');
+    // tweede poging: hetzelfde nummer opnieuw laden op dezelfde plek (een vastgelopen speler komt zo los)
+    const t=el.currentTime||0,src=el.src;AU.tp=performance.now();el.src=src;el.load();
+    const go=()=>{el.removeEventListener('loadedmetadata',go);try{el.currentTime=t;}catch(_){}
+      el.play().then(()=>{AU.pend=0;dlog('speelt weer (na opnieuw laden)');auUi();msState();}).catch(e2=>{AU.pend=1;AU.want=true;dlog('nog geweigerd: '+(e2&&e2.name||e2)+' (speelt zodra je de app opent)');});};
+    el.addEventListener('loadedmetadata',go);});
+  msState();}
+// terug in de app: speelt verder na een gesprek, of nadat een andere app (Instagram...) het geluid had overgenomen
+// (niet na CarPlay/oortjes los: dan zet de toestelwissel AU.sys uit), of als je intussen al op play had gedrukt
+function back(why){dlog(why);
+  if(AU.pend&&AU.el&&AU.el.paused&&!asBusy()){AU.pend=0;AU.want=true;AU.el.play().then(()=>{dlog('hervat (play was al gevraagd)');auUi();}).catch(()=>{});return;}
+  if(AU.sys&&!AU.call&&performance.now()-(AU.sysT||0)<30*60000){setTimeout(()=>{if(!asBusy())resumeSys(0,1);},800);return;}
+  if(!AU.sys||!AU.call)return;const d=AU.det;if(d&&d.state!=='running'&&d.resume)d.resume().catch(()=>{});
   setTimeout(()=>{if(asBusy())return;AU.call=false;resumeSys(0,1);},1500);}
 // ander geluidstoestel (CarPlay, bluetooth, oortjes in of uit): pauzeren, zodat er niets in je broekzak blijft spelen
 try{if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>{AU.devT=performance.now();dlog('geluid wisselt van toestel');
@@ -882,8 +900,7 @@ function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
     artwork:r.cover?[{src:r.cover,sizes:'512x512'},...ICON_ART()]:ICON_ART()});}catch(e){}
   const ms=navigator.mediaSession,h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){}};
   // afspelen vanuit de auto werkt ook als de app gestopt was (na laadfouten of zonder nummer)
-  h('play',()=>{AU.want=true;AU.sys=false;AU.errs=[];AU.nx=[];AU.stop='';
-    if(AU.el)AU.el.play().catch(()=>{});else if(cur&&hasStream(cur)){AU.key=null;auLoad(cur);}else autoNext(false);msState();});
+  h('play',remotePlay);
   h('pause',()=>{AU.want=false;AU.sys=false;if(AU.el)AU.el.pause();msState();});
   h('nexttrack',()=>{AU.errs=[];AU.stop='';autoNext(!!(AU.el&&AU.el.currentTime>=30));});
   h('previoustrack',()=>CARSAVE?carSave():prevTrack());     // standaard: ⏮ = bewaren (★), uit te zetten in Bronnen
