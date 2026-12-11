@@ -833,6 +833,7 @@ function dlog(m){DLOG.push(new Date().toTimeString().slice(0,8)+' '+m+' ['+sesSt
 // het gesprek), maar wel zodra de onderbreking voorbij is.
 [AU.a,AU.b].forEach(el=>el.addEventListener('pause',()=>{if(el!==AU.el||el.ended||el.src===SILENT)return;
   if(performance.now()-(AU.tp||0)<800)return;      // pauze door de app zelf (ander nummer laden)
+  if(performance.now()-(AU.seekT||0)<3000&&AU.want){dlog('pauze tijdens spoelen: genegeerd');return;}
   if(!AU.want){dlog('pauze (door jou)');return;}
   AU.want=false;AU.sys=performance.now()-(AU.devX||-1e9)>15000;AU.sysT=performance.now();dlog('pauze door de gsm'+(AU.sys?'':' (toestel wisselde, blijft stil)'));}));
 [AU.a,AU.b].forEach(el=>el.addEventListener('play',()=>{if(el===AU.el&&el.src!==SILENT)dlog('speelt');}));
@@ -904,7 +905,18 @@ function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
   h('pause',()=>{AU.want=false;AU.sys=false;if(AU.el)AU.el.pause();msState();});
   h('nexttrack',()=>{AU.errs=[];AU.stop='';autoNext(!!(AU.el&&AU.el.currentTime>=30));});
   h('previoustrack',()=>CARSAVE?carSave():prevTrack());     // standaard: ⏮ = bewaren (★), uit te zetten in Bronnen
-  ['seekbackward','seekforward','seekto','stop'].forEach(a=>h(a,null));   // geen ±10/15 s-knoppen: vorige/volgende blijven zichtbaar
+  h('seekto',seekTo);                                         // de balk verslepen (vergrendelscherm/CarPlay)
+  ['seekbackward','seekforward','stop'].forEach(a=>h(a,null));   // geen ±10/15 s-knoppen: vorige/volgende blijven zichtbaar
+  msState();}
+// Doorspoelen met de balk op het vergrendelscherm: naar die plek springen en blijven spelen als het speelde.
+// Een pauze die de gsm daarbij geeft, telt niet als 'pauze door jou' of 'pauze door de gsm'.
+function seekTo(d){const el=AU.el;if(!el||el.src===SILENT||!d||!isFinite(d.seekTime))return;
+  const play=AU.want||!el.paused,dur=isFinite(el.duration)?el.duration:1e9,t=Math.max(0,Math.min(d.seekTime,dur-0.5));
+  AU.tp=performance.now();AU.seekT=AU.tp;
+  try{if(d.fastSeek&&el.fastSeek)el.fastSeek(t);else el.currentTime=t;}catch(e){}
+  dlog('doorgespoeld naar '+Math.round(t)+' s');
+  if(play){AU.want=true;AU.sys=false;const go=()=>{if(AU.el===el&&el.paused&&AU.want)el.play().catch(e=>dlog('verder na spoelen mislukt: '+(e&&e.name||e)));};
+    go();el.addEventListener('seeked',go,{once:true});setTimeout(go,1500);}
   msState();}
 // In de auto: ⏮ bewaart het nummer dat speelt (komt in Bewaard, daar later aan te passen); het blijft gewoon spelen.
 let CARSAVE=localStorage.getItem('carsave')!=='0';
