@@ -144,6 +144,9 @@ const TR={
 'Bronnen':['Sources','Sources','Quellen','Fuentes','来源'],
 'Hoofdmenu':['Main menu','Menu principal','Hauptmenü','Menú principal','主菜单'],
 'Wat wil je doen met dit nummer?':['What do you want to do with this track?','Que veux-tu faire de ce morceau ?','Was willst du mit diesem Track machen?','¿Qué quieres hacer con este tema?','你想怎么处理这首曲子？'],
+'★ Bewaard: {0}':['★ Saved: {0}','★ Gardé : {0}','★ Gemerkt: {0}','★ Guardado: {0}','★ 已收藏：{0}'],
+'In de auto (CarPlay) en op het vergrendelscherm: knop ⏮ = bewaren':['In the car (CarPlay) and on the lock screen: ⏮ button = save','En voiture (CarPlay) et sur l’écran verrouillé : bouton ⏮ = garder','Im Auto (CarPlay) und auf dem Sperrbildschirm: Taste ⏮ = merken','En el coche (CarPlay) y en la pantalla de bloqueo: botón ⏮ = guardar','在车上（CarPlay）和锁屏上：⏮ 键 = 收藏'],
+'Uit: knop ⏮ = vorig nummer. ⏭ = volgend nummer.':['Off: ⏮ = previous track. ⏭ = next track.','Désactivé : ⏮ = morceau précédent. ⏭ = morceau suivant.','Aus: ⏮ = vorheriger Track. ⏭ = nächster Track.','Desactivado: ⏮ = tema anterior. ⏭ = tema siguiente.','关闭时：⏮ = 上一首，⏭ = 下一首。'],
 'Taal':['Language','Langue','Sprache','Idioma','语言'],
 'Origineel (niet omrekenen)':['Original (no conversion)','Original (pas de conversion)','Original (nicht umrechnen)','Original (sin convertir)','原始币种（不换算）'],
 '€ euro':['€ euro','€ euro','€ Euro','€ euro','€ 欧元'],
@@ -815,6 +818,9 @@ function autoNext(listened,full){const prev=AU.r;if(prev&&listened){heardAdd(pre
   if(!(el.currentTime>20)){AU.key=null;AU.el=null;if(!auGuard('nummer stopte meteen: '+(AU.r?AU.r.title:''),AU.r))return;autoNext(false);return;}   // kapotte of lege mp3
   autoNext(true,true);}));
 [AU.a,AU.b].forEach(el=>el.addEventListener('timeupdate',()=>{if(el===AU.el&&el.currentTime>10&&(AU.errs&&AU.errs.length||AU.stop)){AU.errs=[];AU.stop='';}}));
+[AU.a,AU.b].forEach(el=>el.addEventListener('loadedmetadata',()=>{if(el!==AU.el||el.src===SILENT||!AU.r)return;
+  if(isFinite(el.duration)&&el.duration>LONG_S){const k=AU.r.key;LONGK.add(k);try{localStorage.setItem('long',JSON.stringify([...LONGK].slice(-3000)));}catch(e){}
+    dlog('mix overgeslagen ('+Math.round(el.duration/60)+' min): '+AU.r.title);el.pause();autoNext(false);}}));
 // Logboek van wat de gsm met het geluid doet (Bronnen > Geluid-logboek): zo zien we op een echte iPhone wat er
 // gebeurt bij bellen, Siri en CarPlay. Blijft bewaard (laatste 80 regels), alleen op dit toestel.
 const DLOG=(()=>{try{return JSON.parse(localStorage.getItem('dlog')||'[]');}catch(e){return [];}})();
@@ -872,9 +878,15 @@ function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
     if(AU.el)AU.el.play().catch(()=>{});else if(cur&&hasStream(cur)){AU.key=null;auLoad(cur);}else autoNext(false);msState();});
   h('pause',()=>{AU.want=false;AU.sys=false;if(AU.el)AU.el.pause();msState();});
   h('nexttrack',()=>{AU.errs=[];AU.stop='';autoNext(!!(AU.el&&AU.el.currentTime>=30));});
-  h('previoustrack',prevTrack);
-  ['seekbackward','seekforward','seekto','stop'].forEach(a=>h(a,null));   // geen ±15 s-knoppen: vorige/volgende blijven zichtbaar
+  h('previoustrack',()=>CARSAVE?carSave():prevTrack());     // standaard: ⏮ = bewaren (★), uit te zetten in Bronnen
+  ['seekbackward','seekforward','seekto','stop'].forEach(a=>h(a,null));   // geen ±10/15 s-knoppen: vorige/volgende blijven zichtbaar
   msState();}
+// In de auto: ⏮ bewaart het nummer dat speelt (komt in Bewaard, daar later aan te passen); het blijft gewoon spelen.
+let CARSAVE=localStorage.getItem('carsave')!=='0';
+function carSave(){const r=AU.r;if(!r)return;if(!isLiked(r.key))commit(r);dlog('bewaard vanuit auto: '+r.title);
+  try{navigator.mediaSession.metadata=new MediaMetadata({title:tx('★ Bewaard: {0}',r.title||''),artist:r.artist||'',album:r.label||'Bassment',
+    artwork:r.cover?[{src:r.cover,sizes:'512x512'},...ICON_ART()]:ICON_ART()});}catch(e){}
+  setTimeout(()=>{if(AU.r===r)mediaSession(r);},4000);if(tab==='s')render();}
 // speelt of gepauzeerd, en hoe ver: zodat de knop en de balk in de auto kloppen
 let msT=0;
 function msState(){if(!('mediaSession' in navigator))return;const ms=navigator.mediaSession,el=AU.el;
@@ -908,6 +920,8 @@ function playerArea(){           // altijd onze eigen speler; zonder afspeellink
 /* ontdekken: kiezen met variatie */
 const ELEC=/electr|idm|techno|house|break|jungle|drum.?(and|n|&).?bass|dnb|\bdub|downtempo|ambient|glitch|trip.?hop|synth|acid|\bbass|garage|footwork|trance|leftfield|minimal|rave|\bclub|dance|\bedm|darkwave|vaporwave|chiptune|\bebm|industrial|modular|sound design|abstract|lo-?fi beats|electronica|grime|dubstep|uk bass/;
 let ELONLY=localStorage.getItem('el')!=='0';
+// langer dan 15 minuten = een mix of liveset, geen los nummer: weg (de zoeker meet het ook, dit vangt de rest op)
+const LONG_S=15*60,LONGK=new Set((()=>{try{return JSON.parse(localStorage.getItem('long')||'[]');}catch(e){return [];}})());
 // alleen club en trippy: zelfde lijst als OFF_GENRE/OK_GENRE in onderlaag.py
 const OFFG=/metal\b|metalcore|grindcore|\bgrind\b|cybergrind|digigrind|punk|\brock\b|deathrock|grunge|\bemo\b|screamo|post.?hardcore|hardcore punk|thrash|crust|sludge|stoner|^doom$|doom metal|\bfolk\b|americana|country|bluegrass|blues|gospel|christian|worship|\bsurf\b|\bska\b|singer.?songwriter|\bindie\b(?! dance)|indiepop|pop\b|\bpop|gaze\b|hip.?hop|\brap\b|^trap$|horrorcore|boom bap|^jazz$|free jazz|classical|orchestral|baroque|opera\b|a capella|chamber|^new wave$|\bglam\b|adult contemporary|neo soul|^reggae$|roots reggae/,OKG=/cyberpunk|dreampunk|solarpunk|steampunk|vaporpunk|planet rock|breakgaze|abstract hip.?hop|instrumental hip.?hop/g;
 const offGenre=r=>r.tags.some(t=>OFFG.test(lc(t).replace(OKG,'')));
@@ -923,7 +937,7 @@ const MIXOK=new Set(['original','extended','club','radio','dub','vip','instrumen
 const MIXTAG=new Set(['dj mix','djmix','cdjmix','mix','mixtape','mix tape','dj set','live set','podcast','radio show','dj']);
 function isMix(r){const t=lc(r.title);if(MIXT.test(t)||r.tags.some(x=>MIXTAG.has(lc(x).trim())))return true;
   const re=/([a-z0-9']+)?[\s\-(\[.#]*\bmix\b/g;let m;while((m=re.exec(t))){if(!MIXOK.has(m[1]||''))return true;}return false;}
-const visible=r=>!sold(r)&&!r._x&&!r._m&&!notDance(r)&&(!ELONLY||elec(r));
+const visible=r=>!LONGK.has(r.key)&&!(r.dur>LONG_S)&&!sold(r)&&!r._x&&!r._m&&!notDance(r)&&(!ELONLY||elec(r));
 function match(r){
   if(!filter)return true;const v=lc(filter.v);
   if(filter.k==='a')return artistsOf(r).some(x=>lc(x)===v);
@@ -1393,6 +1407,8 @@ function saved(v){
   if($('ex'))$('ex').onclick=()=>dl('bassment-saved.txt',L.map(r=>`${r.artist} - ${r.title} (${r.label}), ${priceTxt(r)}\n${r.url}`).join('\n\n'));
 }
 function curSel(id){return `<label class="cursel"><span>${tx('Toon prijzen in')}</span><select id="${id}" aria-label="${tx('Munt')}">${opt(CURS.map(c=>[c[0],tx(c[1])]),CUR)}</select></label>`;}
+const carBox=()=>`<label class="box" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="cs2" style="width:auto;flex:none" ${CARSAVE?'checked':''}> <span>${tx('In de auto (CarPlay) en op het vergrendelscherm: knop ⏮ = bewaren')}<br><small>${tx('Uit: knop ⏮ = vorig nummer. ⏭ = volgend nummer.')}</small></span></label>`;
+function wireCar(){if($('cs2'))$('cs2').onchange=e=>{CARSAVE=e.target.checked;localStorage.setItem('carsave',CARSAVE?'1':'0');};}
 function wireLang(){if($('lng'))$('lng').onchange=e=>setLang(e.target.value);}
 function wireCur(id){if($(id))$(id).onchange=e=>{CUR=e.target.value;localStorage.setItem('cur',CUR);render();};}
 function cartView(v){
@@ -1426,13 +1442,13 @@ function dlogBox(){return `<details class="box"><summary><b>${tx('Geluid-logboek
 function dlogWire(){if($('dlc'))$('dlc').onclick=()=>{const t=DLOG.join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{$('dlc').textContent=tx('Gekopieerd ✓');}).catch(()=>{const r=document.createRange();r.selectNodeContents($('dl'));const s=getSelection();s.removeAllRanges();s.addRange(r);});};
   if($('dlx'))$('dlx').onclick=()=>{DLOG.length=0;localStorage.removeItem('dlog');render();};}
 function sources(v){
-  if(MODE==='static'){v.innerHTML=`<div class="box"><b>${tx('{0} releases',R.length)}</b><br>${tx('Deze versie wordt elke 6 uur automatisch bijgewerkt en zoekt telkens dieper. Laatste update: {0}.',when(GEN))}</div>${langSel()}${curSel('cs')}${dlogBox()}`;wireCur('cs');wireLang();dlogWire();return;}
+  if(MODE==='static'){v.innerHTML=`<div class="box"><b>${tx('{0} releases',R.length)}</b><br>${tx('Deze versie wordt elke 6 uur automatisch bijgewerkt en zoekt telkens dieper. Laatste update: {0}.',when(GEN))}</div>${langSel()}${carBox()}${curSel('cs')}${dlogBox()}`;wireCur('cs');wireLang();wireCar();dlogWire();return;}
   const s=STATS,fr=R.filter(isFree).length,ia=R.filter(r=>r.source==='archive').length,nl=new Set(R.map(r=>lc(r.label))).size;
   v.innerHTML=`<div class="box"><b>${tx('{0} releases in je database',R.length)}</b><br>${tx('{0} verschillende labels · {1} van Internet Archive',nl,ia)}<br>${tx('{0} gratis of naam je prijs',fr)}<br>${s?`${tx('{0} in de wachtrij · {1} labels gevolgd · {2} mislukt',s.pending,s.labels,s.errors)}<br>${tx('Laatst gezocht: {0}',when(s.last_crawl))}${s.last_error?`<br><small>${tx('Laatste fout: {0}',esc(s.last_error))}</small>`:''}`:tx('Even laden…')}</div>
   <div class="box">${tx('De zoeker volgt je labels en kijkt elke 12 uur of er nieuwe releases zijn. Prijzen controleert hij elke week opnieuw. Via MusicBrainz zoekt hij waar artiesten nog meer uitbrachten en met wie ze samenwerken, en uit de netlabels van Internet Archive komt gratis muziek.')}</div>
   <label class="box" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="el" style="width:auto;flex:none" ${ELONLY?'checked':''}> ${tx('Alleen elektronische muziek tonen')}</label>
   <div class="form"><input id="su" placeholder="${tx('Bandcamp-link, of: artist: Naam / label: Naam')}" aria-label="${tx('Toevoegen')}"><button class="go" id="sg">${tx('Toevoegen')}</button></div>
-  <p class="note" id="sm">${esc(MSG)}</p>${langSel()}${curSel('cs')}${dlogBox()}`;wireCur('cs');wireLang();dlogWire();
+  <p class="note" id="sm">${esc(MSG)}</p>${langSel()}${carBox()}${curSel('cs')}${dlogBox()}`;wireCur('cs');wireLang();wireCar();dlogWire();
   $('el').onchange=e=>{ELONLY=e.target.checked;localStorage.setItem('el',ELONLY?'1':'0');if(cur&&!visible(cur))cur=null;};
   $('sg').onclick=async()=>{const t=$('su').value.trim();
     try{const m=t.match(/^(artist|label)\s*:\s*(.+)$/i);
@@ -1518,6 +1534,7 @@ function spWire(){
   if($('spX'))$('spX').onclick=()=>{['spt','spm'].forEach(k=>localStorage.removeItem(k));SP.msg=tx('Ontkoppeld. Je playlist op Spotify blijft bestaan.');render();};}
 [['D','d'],['G','g'],['S','s'],['M','m'],['B','b']].forEach(x=>$('t'+x[0]).onclick=()=>go(x[1]));
 staticUi();
+if(window.MediaMetadata)try{mediaSession({key:'',title:'Bassment',artist:'',label:'Bassment'});navigator.mediaSession.playbackState='none';}catch(e){}
 spInit();
 boot();
 </script></body></html>
