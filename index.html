@@ -860,14 +860,28 @@ try{if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator
 document.addEventListener('visibilitychange',()=>{if(document.hidden){dlog('app naar achtergrond');detCheck();}else back('app terug open');});
 window.addEventListener('pageshow',()=>back('pagina terug'));
 // bediening op het vergrendelscherm en in het meldingencentrum
+// Ook het scherm "Nu aan het spelen" van CarPlay en het vergrendelscherm: titel, hoes, voortgang en 4 knoppen
+// (afspelen/pauze, vorige, volgende). Bewust niets meer: in de auto mag niets afleiden.
+const ICON_ART=()=>[{src:new URL('icon-512.png',location.href).href,sizes:'512x512',type:'image/png'},{src:new URL('icon-192.png',location.href).href,sizes:'192x192',type:'image/png'}];
 function mediaSession(r){if(!('mediaSession' in navigator)||!r)return;
   try{navigator.mediaSession.metadata=new MediaMetadata({title:r.title||'',artist:r.artist||'',album:r.label||'Bassment',
-    artwork:r.cover?[{src:r.cover,sizes:'512x512'}]:[]});}catch(e){}
+    artwork:r.cover?[{src:r.cover,sizes:'512x512'},...ICON_ART()]:ICON_ART()});}catch(e){}
   const ms=navigator.mediaSession,h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){}};
-  h('play',()=>{AU.want=true;AU.sys=false;if(AU.el)AU.el.play().catch(()=>{});});
-  h('pause',()=>{AU.want=false;AU.sys=false;if(AU.el)AU.el.pause();});
-  h('nexttrack',()=>autoNext(!!(AU.el&&AU.el.currentTime>=30)));
-  h('previoustrack',prevTrack);}
+  // afspelen vanuit de auto werkt ook als de app gestopt was (na laadfouten of zonder nummer)
+  h('play',()=>{AU.want=true;AU.sys=false;AU.errs=[];AU.nx=[];AU.stop='';
+    if(AU.el)AU.el.play().catch(()=>{});else if(cur&&hasStream(cur)){AU.key=null;auLoad(cur);}else autoNext(false);msState();});
+  h('pause',()=>{AU.want=false;AU.sys=false;if(AU.el)AU.el.pause();msState();});
+  h('nexttrack',()=>{AU.errs=[];AU.stop='';autoNext(!!(AU.el&&AU.el.currentTime>=30));});
+  h('previoustrack',prevTrack);
+  ['seekbackward','seekforward','seekto','stop'].forEach(a=>h(a,null));   // geen ±15 s-knoppen: vorige/volgende blijven zichtbaar
+  msState();}
+// speelt of gepauzeerd, en hoe ver: zodat de knop en de balk in de auto kloppen
+let msT=0;
+function msState(){if(!('mediaSession' in navigator))return;const ms=navigator.mediaSession,el=AU.el;
+  try{ms.playbackState=el&&el.src!==SILENT?(el.paused?'paused':'playing'):'none';}catch(e){}
+  try{if(el&&isFinite(el.duration)&&el.duration>0&&ms.setPositionState)ms.setPositionState({duration:el.duration,playbackRate:el.playbackRate||1,position:Math.min(el.currentTime,el.duration)});}catch(e){}}
+[AU.a,AU.b].forEach(el=>{['play','pause','loadedmetadata','ended','seeked'].forEach(ev=>el.addEventListener(ev,()=>{if(el===AU.el)msState();}));
+  el.addEventListener('timeupdate',()=>{const n=Date.now();if(el===AU.el&&n-msT>5000){msT=n;msState();}});});
 // terug: na 5 seconden eerst naar het begin van dit nummer, anders het vorige nummer
 function prevTrack(){const el=AU.el;if(el&&el.currentTime>5){if(AU.key)fbTrack(AU.key,REC_W.seed.replay);el.currentTime=0;if(el.paused){AU.want=true;el.play().catch(()=>{});}return;}
   let r=null;while(AU.hist.length&&!r){const k=AU.hist.pop();const x=byKey(k);if(x&&hasStream(x))r=x;}
